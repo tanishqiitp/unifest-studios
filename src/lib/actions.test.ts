@@ -43,3 +43,15 @@ describe('truss edit actions', () => {
     expect(nextTableNumber(p)).toBe(3)
   })
 })
+
+describe('venue width', () => {
+  it('keeps the design centred so mirrored screens stay on their truss', async () => {
+    const { generateProject, TEMPLATES } = await import('./templates')
+    const { setVenueWidth } = await import('./actions')
+    const { getWarnings: warnings } = await import('./warnings')
+    const p = generateProject(TEMPLATES.find((t) => t.name.includes('JECC'))!)
+    const before = warnings(p).filter((w) => w.level === 'error').length
+    setVenueWidth(p, p.venue.w + 60)
+    expect(warnings(p).filter((w) => w.level === 'error').length).toBe(before)
+  })
+})
