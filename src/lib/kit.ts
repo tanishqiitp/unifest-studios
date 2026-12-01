@@ -120,7 +120,8 @@ export function insertKit(p: Project, item: KitItem, mode: 'replace' | 'add' = '
     if (mode === 'replace') p.fixtures = p.fixtures.filter((f) => f.kind !== 'line-array' && f.kind !== 'sub')
   }
   if (item.kind === 'set') {
-    const set = fresh(shift(d.set as NonNullable<Project['set']>, a.x, a.y))
+    const map = new Map<string, string>()
+    const set = fresh(shift(d.set as NonNullable<Project['set']>, a.x, a.y), map).map((s) => ({ ...s, mirrorOf: s.mirrorOf ? map.get(s.mirrorOf) : undefined }))
     p.set = mode === 'replace' ? set : [...(p.set ?? []), ...set]
   }
   if (item.kind === 'decor') {

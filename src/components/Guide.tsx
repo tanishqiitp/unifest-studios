@@ -75,11 +75,11 @@ export function Guide() {
   const [hidden, setHidden] = useState(readHidden)
   const g = GUIDES[ws]
   if (!g) return null
-  const pos = ws === 'viz' ? 'left-4 top-20' : 'left-[272px] bottom-16'
+  const pos = ws === 'viz' ? 'left-4 top-20' : 'left-[calc(var(--aside-l)+16px)] bottom-16'
   // Once read, the guide folds into a small tab so it never covers the drawing area.
   if (hidden[ws] && !forced)
     return (
-      <button className={`absolute ${ws === 'viz' ? 'left-4 top-20' : 'left-[272px] bottom-16'} z-20 glass rounded-full h-7 px-3 text-[11px] text-dim hover:text-white flex items-center gap-1.5 guide-pill`} onClick={() => setUI({ guideOpen: true })} aria-label={`Show tips: ${g.title}`}>
+      <button className={`absolute ${ws === 'viz' ? 'left-4 top-20' : 'left-[calc(var(--aside-l)+16px)] bottom-16'} z-20 glass rounded-full h-7 px-3 text-[11px] text-dim hover:text-white flex items-center gap-1.5 guide-pill`} onClick={() => setUI({ guideOpen: true })} aria-label={`Show tips: ${g.title}`}>
         <Lightbulb size={12} /> How this works
       </button>
     )

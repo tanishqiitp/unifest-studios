@@ -131,7 +131,7 @@ export function GroundWorkspace() {
           </button>
           {project.venue.image && (
             <>
-              <Num label="Image width in real life" value={project.venue.imageScale ?? project.venue.w} onChange={(imageScale) => mutate((p) => void (p.venue.imageScale = imageScale))} unit="m" step={1} tip="Set how many metres the image's full width covers, so it lines up with the grid. Use the measure tool (D) to check a known distance." />
+              <Num label="Image width in real life" value={project.venue.imageScale ?? project.venue.w} onChange={(imageScale) => mutate((p) => void (p.venue.imageScale = imageScale))} unit="m" step={1} min={1} tip="Set how many metres the image's full width covers, so it lines up with the grid. Use the measure tool (D) to check a known distance." />
               <button className="btn w-full justify-center" onClick={() => mutate((p) => void (p.venue.image = undefined))}>
                 Remove image
               </button>

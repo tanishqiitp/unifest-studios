@@ -306,3 +306,49 @@ html[data-device="tablet"] .guide-pill {
   top: auto !important;
   bottom: 120px !important;
 }
+
+/* ---------- Computers: side panels can be hidden for more canvas (html[data-hide-left/right], see App.tsx) ---------- */
+:root {
+  --aside-l: 256px;
+  --aside-r: 320px;
+}
+html[data-hide-left='1'] {
+  --aside-l: 0px;
+}
+html[data-hide-right='1'] {
+  --aside-r: 0px;
+}
+html[data-hide-left='1'] aside.border-r,
+html[data-hide-right='1'] aside.border-l {
+  display: none;
+}
+
+/* ---------- Library tiles with a picture of the item (Decor, Set Design, Seating) ---------- */
+.lib-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  text-align: left;
+  transition: border-color 0.12s, background 0.12s, transform 0.12s;
+}
+.lib-tile:hover {
+  border-color: var(--color-line-hi);
+  background: var(--color-raised);
+}
+.lib-tile:active {
+  transform: scale(0.97);
+}
+.lib-name {
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 0 2px 2px;
+}
+.thumb-tile {
+  background: radial-gradient(120% 100% at 50% 20%, #2a2a30 0%, #141418 70%);
+}
+html[data-theme='light'] .thumb-tile {
+  background: radial-gradient(120% 100% at 50% 20%, #ffffff 0%, #e8e8ec 75%);
+}

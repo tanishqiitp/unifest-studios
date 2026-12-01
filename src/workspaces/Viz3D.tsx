@@ -1690,7 +1690,7 @@ const chairGeom = (() => {
   return mergeGeometries([seat, back, ...legs])!
 })()
 
-function Furniture({ project, look, onInfo }: { project: Project; look: Look; onInfo: (i: Info) => void }) {
+export function Furniture({ project, look, onInfo }: { project: Project; look: Look; onInfo: (i: Info) => void }) {
   const tables = project.tables ?? []
   const chairs = useRef<THREE.InstancedMesh>(null)
   const seats = useMemo(() => tables.filter((t) => isSeated(t.kind) && t.kind !== 'lounge').flatMap(seatPositions), [tables])

@@ -54,7 +54,10 @@ export function StageWorkspace() {
       const [w, l, dh] = name === 'dj' ? [4, 2, 0.6] : name === 'drum' ? [3, 3, 0.4] : [1, 1, 0.2]
       const cx = b ? b.x + b.w / 2 : p.venue.w / 2
       const y = b ? b.y + (name === 'podium' ? b.l - 2 : 1) : 2
-      p.decks.push({ id: nanoid(8), x: Math.round((cx - w / 2) * 2) / 2 + (name === 'podium' ? 3 : 0), y, w, l, h: base + dh })
+      let x = Math.round((cx - w / 2) * 2) / 2 + (name === 'podium' ? 3 : 0)
+      // A second click puts the next one beside the first instead of exactly on top of it.
+      while (p.decks.some((d) => Math.abs(d.x - x) < 0.01 && Math.abs(d.y - y) < 0.01 && d.w === w && d.l === l)) x += w + 0.5
+      p.decks.push({ id: nanoid(8), x, y, w, l, h: base + dh })
     })
 
   const shiftAll = (dx: number, dy: number) => mutate((p) => p.decks.forEach((d) => ((d.x += dx), (d.y += dy))))

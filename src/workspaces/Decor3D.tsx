@@ -339,7 +339,8 @@ function Artwork({ d, brand }: { d: Decor; brand?: Brand }) {
   const y0 = d.kind === 'flag' ? d.h - faceH : 0
   return (
     <group>
-      <mesh position={[0, y0 + faceH / 2, 0]} castShadow>
+      {/* Keyed on the texture: three.js only picks up a map that arrives after the material was built if it rebuilds. */}
+      <mesh key={tex?.uuid ?? 'blank'} position={[0, y0 + faceH / 2, 0]} castShadow>
         <boxGeometry args={[d.w, faceH, Math.max(0.02, Math.min(0.1, d.d))]} />
         <meshStandardMaterial attach="material-0" color="#222" />
         <meshStandardMaterial attach="material-1" color="#222" />

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { KitMenu } from '../components/KitMenu'
+import { Thumb } from '../components/Thumb'
 import { CadShell } from '../components/CadShell'
 import { Box, Copy, Flame, Image as ImageIcon, Loader2, Palette, Sparkles, Trash2, Upload } from 'lucide-react'
 import { useStore } from '../store'
@@ -72,8 +73,9 @@ export function DecorWorkspace() {
               {(Object.keys(DECOR) as DecorKind[])
                 .filter((k) => DECOR[k].group === g)
                 .map((k) => (
-                  <button key={k} className="rounded-lg border border-line px-2 py-2 text-[11px] text-left hover:border-line-hi hover:bg-raised" title={DECOR[k].tip} onClick={() => add(k)}>
-                    + {DECOR[k].name}
+                  <button key={k} className="lib-tile" title={DECOR[k].tip} onClick={() => add(k)}>
+                    <Thumb spec={{ type: 'decor', kind: k }} />
+                    <span className="lib-name">{DECOR[k].name}</span>
                   </button>
                 ))}
             </div>
