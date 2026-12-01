@@ -175,3 +175,17 @@ export function nextTableNumber(p: Project) {
   while (used.has(String(n))) n++
   return n
 }
+
+/**
+ * Change the venue width and keep the design centred in it. Side screens and set pieces mirror across the
+ * venue centre line, so changing the width without this would pull a mirror away from its truss and stage.
+ */
+export function setVenueWidth(p: Project, w: number) {
+  const dx = Math.round(((w - p.venue.w) / 2) * 100) / 100
+  p.venue.w = w
+  if (!dx) return
+  const xs = [...p.decks, ...p.hoists, ...p.fixtures, ...p.screens, ...p.ground, ...p.tables, ...(p.decor ?? []), ...(p.set ?? []), ...(p.sound?.sources ?? []), ...(p.comments ?? [])] as { x: number }[]
+  for (const o of xs) o.x = Math.round((o.x + dx) * 100) / 100
+  for (const t of p.truss) (t.x1 = Math.round((t.x1 + dx) * 100) / 100), (t.x2 = Math.round((t.x2 + dx) * 100) / 100)
+  for (const pt of p.parts ?? []) if (!pt.parent) pt.pos[0] = Math.round((pt.pos[0] + dx) * 100) / 100
+}

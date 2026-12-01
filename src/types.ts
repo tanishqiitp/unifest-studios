@@ -369,7 +369,7 @@ export interface Project {
   name: string
   eventType: string
   units: Units
-  venue: { w: number; l: number; image?: string; imageScale?: number; outline?: [number, number][] } // outline: traced plot boundary
+  venue: { w: number; l: number; image?: string; imageScale?: number; outline?: [number, number][]; geo?: { lat: number; lng: number } } // outline: traced plot boundary; geo: where it is on the map
   audience: number
   screens: Screen[]
   ground: GroundItem[]

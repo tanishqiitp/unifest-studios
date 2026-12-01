@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Circle, Line, Rect, Text } from 'react-konva'
 import { nanoid } from 'nanoid'
-import { Building2, Copy, Ruler, Spline, Trash2, TreePine, Upload, Warehouse } from 'lucide-react'
+import { Building2, Copy, Map as MapIcon, Ruler, Spline, Trash2, TreePine, Upload, Warehouse } from 'lucide-react'
+import { MapPicker } from '../components/MapPicker'
+import { readImage } from './Decor'
+import { setVenueWidth } from '../lib/actions'
 import { useStore } from '../store'
 import type { GroundItem } from '../types'
 import { PlanCanvas, useView } from '../components/PlanCanvas'
@@ -30,6 +33,7 @@ const DEFAULT_SIZE: Record<GroundItem['kind'], [number, number]> = {
 }
 
 export function GroundWorkspace() {
+  const [mapOpen, setMapOpen] = useState(false)
   const project = useStore((s) => s.project)
   const sel = useStore((s) => s.ui.selection)
   const { mutate, select } = useStore.getState()
@@ -103,13 +107,36 @@ export function GroundWorkspace() {
 
   return (
     <div className="flex h-full">
+      {mapOpen && (
+        <MapPicker
+          start={project.venue.geo}
+          current={project.venue}
+          onClose={() => setMapOpen(false)}
+          onImport={(m) => {
+            mutate((p) => {
+              p.venue.image = m.image
+              p.venue.imageScale = m.w
+              p.venue.geo = m.centre
+              if (m.resize) {
+                setVenueWidth(p, Math.max(5, Math.round(m.w)))
+                p.venue.l = Math.max(5, Math.round(m.l))
+              }
+            })
+            setMapOpen(false)
+            useStore.getState().notify(`Satellite view added at real scale (${Math.round(m.w)} × ${Math.round(m.l)} m). Trace the boundary and buildings, or place items straight on it.`)
+          }}
+        />
+      )}
       <aside className="w-64 shrink-0 border-r border-line bg-panel overflow-y-auto">
         <Section title="Venue">
+          <button className="btn btn-primary w-full justify-center" onClick={() => setMapOpen(true)} title="Find the venue by name or paste its Google Maps link, frame it, and it comes in at real scale.">
+            <MapIcon size={13} /> {project.venue.geo ? 'Map the venue again' : 'Map the venue from satellite'}
+          </button>
           <button className="btn w-full justify-center" onClick={() => useStore.getState().setUI({ venuesOpen: true })}>
             <Building2 size={13} /> Pick from venue library
           </button>
           <div className="grid grid-cols-2 gap-2">
-            <Num label="Width" value={project.venue.w} onChange={(w) => mutate((p) => void (p.venue.w = w))} unit="m" step={1} min={5} />
+            <Num label="Width" value={project.venue.w} onChange={(w) => mutate((p) => setVenueWidth(p, w))} unit="m" step={1} min={5} />
             <Num label="Length" value={project.venue.l} onChange={(l) => mutate((p) => void (p.venue.l = l))} unit="m" step={1} min={5} />
           </div>
           <Num label="Expected audience" value={project.audience} onChange={(audience) => mutate((p) => void (p.audience = audience))} int step={50} min={0} />
@@ -120,10 +147,9 @@ export function GroundWorkspace() {
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0]
-              if (!f) return
-              const r = new FileReader()
-              r.onload = () => mutate((p) => void (p.venue.image = String(r.result)))
-              r.readAsDataURL(f)
+              // Shrunk to 2048 px so a phone photo doesn't fill the browser's storage.
+              if (f) readImage(f, 2048).then((img) => mutate((p) => void (p.venue.image = img)), () => useStore.getState().notify('Could not read that image'))
+              e.target.value = ''
             }}
           />
           <button className="btn w-full justify-center" onClick={() => file.current?.click()}>

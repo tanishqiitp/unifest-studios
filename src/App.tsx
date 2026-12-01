@@ -1,5 +1,5 @@
 import { ContextBar } from './components/ContextBar'
-import { deleteSelection, duplicateSelection, nudgeSelection, selectAll } from './lib/actions'
+import { deleteSelection, duplicateSelection, nudgeSelection, selectAll, setVenueWidth } from './lib/actions'
 import { SavePoints } from './components/SavePoints'
 import { exportProject } from './lib/export/files'
 import { loadSummary } from './lib/loads'
@@ -246,7 +246,7 @@ function Venues() {
           return
         }
         mutate((p) => {
-          p.venue.w = r.w
+          setVenueWidth(p, r.w)
           p.venue.l = r.l
         })
         setUI({ venuesOpen: false })

@@ -103,7 +103,7 @@ function VenueImage({ project }: { project: Project }) {
   }, [project.venue.image])
   if (!img) return null
   const w = project.venue.imageScale ?? project.venue.w
-  return <KImage image={img} x={0} y={0} width={w} height={(w * img.height) / img.width} opacity={0.35} listening={false} />
+  return <KImage image={img} x={0} y={0} width={w} height={(w * img.height) / img.width} opacity={0.5} listening={false} />
 }
 
 function GroundNode({ g, editable }: { g: GroundItem; editable: boolean }) {
