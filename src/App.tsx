@@ -83,8 +83,20 @@ const stepOf = (ws: Workspace) => STEPS.find((s) => s.tabs.includes(ws)) ?? STEP
 const lastTab: Partial<Record<(typeof STEPS)[number]['id'], Workspace>> = {}
 useStore.subscribe((s) => void (lastTab[stepOf(s.ui.workspace).id] = s.ui.workspace))
 
+const WeddingPlanner = lazy(() => retryImport(() => import('./wedding/WeddingPlanner')).then((m) => ({ default: m.WeddingPlanner })))
+const WeddingPublic = lazy(() => retryImport(() => import('./wedding/Online')).then((m) => ({ default: m.WeddingPublic })))
+const weddingCode = () => location.pathname.match(/^\/w\/([A-Za-z0-9_-]{8,32})\/?$/)?.[1] ?? null
+
 export default function App() {
   const [shared] = useState(() => !!readShareHash() || !!shareCodeFromPath())
+  const [wcode] = useState(weddingCode)
+  // A couple's wedding website or portal (/w/<code>): its own public page.
+  if (wcode)
+    return (
+      <Suspense fallback={<Loading3D />}>
+        <WeddingPublic code={wcode} />
+      </Suspense>
+    )
   if (shared) return <SharedView />
   return <Studio />
 }
@@ -170,6 +182,15 @@ function Studio() {
     }
   }, [compact, ui.hideLeft, ui.hideRight])
 
+  if (ui.wedding)
+    return (
+      <>
+        <Suspense fallback={<Loading3D />}>
+          <WeddingPlanner id={ui.wedding} />
+        </Suspense>
+        {ui.toast && <Toast msg={ui.toast} />}
+      </>
+    )
   if (ui.home)
     return (
       <>
@@ -308,6 +329,7 @@ const LAYOUTS: { value: DevicePref; label: string }[] = [
 ]
 
 function TopBar() {
+  const wfn = useStore((s) => s.ui.weddingFn)
   const ui = useStore((s) => s.ui)
   const project = useStore((s) => s.project)
   const { setUI, mutate, notify, setProject } = useStore.getState()
@@ -385,9 +407,14 @@ function TopBar() {
   return (
     <header className="shrink-0 border-b border-line bg-ink" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
     <div className={`h-14 flex items-center ${phone ? 'gap-1.5 px-2' : 'gap-3 px-4'}`}>
-      <button title="All projects" onClick={() => (saveNow(), setUI({ home: true, wizardOpen: false }))}>
+      <button title="All projects" onClick={() => (saveNow(), setUI({ home: true, wizardOpen: false, weddingFn: null }))}>
         <Logo />
       </button>
+      {wfn && (
+        <button className="btn h-8 shrink-0 max-w-[200px]" title="Back to the Wedding Planner" onClick={() => (saveNow(), setUI({ wedding: wfn.wid, weddingFn: null }))}>
+          <ChevronLeft size={13} /> <span className="truncate">{wfn.name}</span>
+        </button>
+      )}
       {!phone && <div className="w-px h-6 bg-line" />}
       <input
         className={`bg-transparent text-sm font-medium ${phone ? 'flex-1 min-w-0' : 'w-32 shrink-0 2xl:w-44'} rounded-md px-2 h-8 border border-transparent hover:border-line focus:border-white outline-none`}

@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid'
 import type { Decor, DecorKind, Project } from '../types'
 
-export type DecorGroup = 'Wedding & decor' | 'Special effects' | 'Sponsors & branding' | 'Imported'
+export type DecorGroup = 'Wedding & decor' | 'Rituals & catering' | 'Special effects' | 'Sponsors & branding' | 'Imported'
 
 // Default size (w × d × h, metres), colour and a short note for every placeable decor item.
 export const DECOR: Record<DecorKind, { name: string; group: DecorGroup; size: [number, number, number]; color: string; tip: string; effect?: boolean; artwork?: boolean }> = {
@@ -14,6 +14,15 @@ export const DECOR: Record<DecorKind, { name: string; group: DecorGroup; size: [
   centrepiece: { name: 'Centrepiece', group: 'Wedding & decor', size: [0.6, 0.6, 0.9], color: '#f2c6d0', tip: 'Tall table centrepiece.' },
   'photo-booth': { name: 'Photo booth', group: 'Wedding & decor', size: [3, 2, 2.6], color: '#d9d9d9', tip: 'Selfie or photo-booth set.' },
   'entrance-gate': { name: 'Entrance gate', group: 'Wedding & decor', size: [6, 1, 5], color: '#f0d9a8', tip: 'Themed welcome gate.' },
+  havan: { name: 'Havan kund', group: 'Rituals & catering', size: [0.6, 0.6, 0.35], color: '#b87333', tip: 'Square fire pit for the wedding havan. Keep clear of drapes and flowers.' },
+  jhoola: { name: 'Jhoola (swing)', group: 'Rituals & catering', size: [2.2, 1.2, 2.4], color: '#e8a317', tip: 'Decorated swing for mehendi or haldi photos.' },
+  'couple-sofa': { name: 'Couple sofa', group: 'Rituals & catering', size: [2.2, 0.9, 1.4], color: '#7a1f2b', tip: 'Bride and groom throne for the reception stage.' },
+  buffet: { name: 'Buffet counter', group: 'Rituals & catering', size: [3, 0.8, 0.9], color: '#f5f0e6', tip: 'Skirted buffet table with chafing dishes. Leave 1.5 m of queue space in front.' },
+  'live-counter': { name: 'Live food counter', group: 'Rituals & catering', size: [2.4, 1, 2.4], color: '#c0392b', tip: 'Chaat, dosa or pasta counter with a sign board. Needs power and a gas or induction point.' },
+  'floor-seating': { name: 'Floor seating (gaddi)', group: 'Rituals & catering', size: [3, 2, 0.5], color: '#f4c430', tip: 'Low mattress seating with bolsters for haldi and mehendi.' },
+  'mehendi-station': { name: 'Mehendi station', group: 'Rituals & catering', size: [1.5, 1.2, 0.9], color: '#6b8e23', tip: 'Artist stool, guest chair and a side table.' },
+  kalash: { name: 'Kalash', group: 'Rituals & catering', size: [0.35, 0.35, 0.6], color: '#d4a017', tip: 'Brass pot with mango leaves and a coconut, for rituals and beside the mandap.' },
+  'banana-tree': { name: 'Banana tree', group: 'Rituals & catering', size: [1, 1, 3], color: '#4f8a2b', tip: 'Potted banana plant for South Indian mandap entrances.' },
   'cold-pyro': { name: 'Cold pyro (sparkular)', group: 'Special effects', size: [0.4, 0.4, 3.5], color: '#ffd27a', tip: 'Cold-spark fountain. Height = spark height. Keep 1.5 m clear around it.', effect: true },
   smoke: { name: 'Smoke / fog gun', group: 'Special effects', size: [0.6, 0.6, 2.5], color: '#e6e6e6', tip: 'Low smoke or fog. Check venue smoke detectors.', effect: true },
   'co2-jet': { name: 'CO₂ jet', group: 'Special effects', size: [0.4, 0.4, 6], color: '#ffffff', tip: 'Vertical CO₂ cryo blast. Height = plume height.', effect: true },
@@ -28,7 +37,7 @@ export const DECOR: Record<DecorKind, { name: string; group: DecorGroup; size: [
   model: { name: 'Imported 3D model', group: 'Imported', size: [4, 4, 3], color: '#ffffff', tip: 'Your own Blender or glTF model.' },
 }
 
-export const DECOR_GROUPS: DecorGroup[] = ['Wedding & decor', 'Special effects', 'Sponsors & branding']
+export const DECOR_GROUPS: DecorGroup[] = ['Wedding & decor', 'Rituals & catering', 'Special effects', 'Sponsors & branding']
 
 export function newDecor(kind: DecorKind, x: number, y: number, extra: Partial<Decor> = {}): Decor {
   const d = DECOR[kind]

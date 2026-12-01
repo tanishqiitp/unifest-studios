@@ -8,6 +8,7 @@ import { screenColumns, screenStats } from '../lib/calc'
 import { deleteProject, readLibrary, readProject, writeProject, type LibEntry } from '../lib/library'
 import { deleteCloudProject, fetchCloudProject, listCloudProjects, pushProject, useAuth } from '../lib/cloud'
 import { AccountButton } from './Account'
+import { listWeddings } from '../lib/wedding'
 import { readProjectFile } from '../lib/export/files'
 import { generateProject, TEMPLATES } from '../lib/templates'
 
@@ -210,6 +211,8 @@ export function Home() {
           ))}
         </section>
 
+        <WeddingsSection />
+
         {projects.length > 0 && (
           <section className="pb-12">
             <div className="flex items-end justify-between mb-4">
@@ -313,5 +316,37 @@ export function Home() {
       </div>
       <SiteSections />
     </div>
+  )
+}
+
+// Wedding Planner: weddings planned in this browser, and a way to start one.
+function WeddingsSection() {
+  const weddings = listWeddings()
+  const { setUI } = useStore.getState()
+  const when = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date yet')
+  return (
+    <section className="pb-12">
+      <div className="flex items-end justify-between mb-4 gap-3">
+        <div>
+          <h2 className="font-display text-xl font-semibold">Wedding Planner</h2>
+          <p className="text-xs text-mute mt-0.5">Haldi to reception in one plan: functions and layouts, guests and RSVPs, budget, vendors, mandap, catering, invitation and the couple’s portal.</p>
+        </div>
+        <button className="btn btn-primary shrink-0" onClick={() => setUI({ wedding: 'new' })}>
+          Plan a wedding
+        </button>
+      </div>
+      {weddings.length > 0 && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {weddings.map((w) => (
+            <button key={w.id} className="card p-4 text-left hover:border-line-hi transition-colors" onClick={() => setUI({ wedding: w.id })}>
+              <div className="font-display text-base font-semibold truncate">{w.name}</div>
+              <div className="text-[11px] text-mute mt-1">
+                {when(w.date)} · {w.functions} function{w.functions === 1 ? '' : 's'}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }

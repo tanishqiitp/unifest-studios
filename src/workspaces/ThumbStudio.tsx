@@ -4,7 +4,7 @@
 import { Suspense, useRef, type ReactNode } from 'react'
 import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { DecorKind, Project, SetKind } from '../types'
+import type { Decor, DecorKind, Project, SetKind } from '../types'
 import { emptyProject } from '../lib/templates'
 import { DECOR, newDecor } from '../lib/decor'
 import { newPiece } from '../lib/setpieces'
@@ -23,7 +23,9 @@ async function sceneFor(spec: ThumbSpec): Promise<{ node: ReactNode; frames: num
   const p: Project = { ...emptyProject('Thumb'), decks: [], truss: [], fixtures: [], screens: [], hoists: [], ground: [], tables: [], decor: [], set: [] }
   if (spec.type === 'decor') {
     const { DecorItems } = await import('./Decor3D')
-    const d = newDecor(spec.kind as DecorKind, 0, 0, { z: 0, ...(DECOR[spec.kind as DecorKind].artwork ? { sponsor: 'YOUR BRAND' } : {}) })
+    // 'mandap:floral' = a mandap in that style (the Wedding Planner's mandap designer).
+    const [kind, style] = spec.kind.split(':') as [DecorKind, Decor['style']]
+    const d = newDecor(kind, 0, 0, { z: 0, ...(style ? { style } : {}), ...(DECOR[kind].artwork ? { sponsor: 'YOUR BRAND' } : {}) })
     p.decor = [d]
         // Framed on the item's own size, so a chandelier's hanging cable doesn't shrink it to a dot.
     const fit = new THREE.Box3(new THREE.Vector3(-d.w / 2, 0, -d.d / 2), new THREE.Vector3(d.w / 2, d.h, d.d / 2))
