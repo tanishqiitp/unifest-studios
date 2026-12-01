@@ -5,6 +5,7 @@ import { Line } from 'react-konva'
 import { nanoid } from 'nanoid'
 import { Anchor, MousePointer2, PenLine, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
+import { fixturesOn, removeTruss } from '../lib/actions'
 import type { Fixture, Truss, TrussType } from '../types'
 import { PlanCanvas, useSnap } from '../components/PlanCanvas'
 import { TopView } from '../components/TopView'
@@ -31,12 +32,15 @@ export function TrussWorkspace() {
       const x1 = b.x - 1
       const x2 = b.x + b.w + 1
       const mk = (a: number, bb: number, c: number, d: number, legs: boolean): Truss => ({ id: nanoid(8), type, x1: a, y1: bb, x2: c, y2: d, height, legs })
-      if (kind === 'goal') p.truss.push(mk(x1, b.y + 0.6, x2, b.y + 0.6, true))
-      if (kind === 'front') p.truss.push(mk(x1, b.y + b.l - 0.5, x2, b.y + b.l - 0.5, true))
+      // Clicking a preset twice must not hang a second, identical truss on the same line (double the weight).
+      const same = (n: Truss) => p.truss.some((o) => Math.abs(o.x1 - n.x1) < 0.05 && Math.abs(o.y1 - n.y1) < 0.05 && Math.abs(o.x2 - n.x2) < 0.05 && Math.abs(o.y2 - n.y2) < 0.05)
+      const add = (...ts: Truss[]) => p.truss.push(...ts.filter((n) => !same(n)))
+      if (kind === 'goal') add(mk(x1, b.y + 0.6, x2, b.y + 0.6, true))
+      if (kind === 'front') add(mk(x1, b.y + b.l - 0.5, x2, b.y + b.l - 0.5, true))
       if (kind === 'roof') {
         const y1 = b.y - 0.5
         const y2 = b.y + b.l - 0.5
-        p.truss.push(mk(x1, y1, x2, y1, true), mk(x1, y2, x2, y2, true), mk(x1, y1, x1, y2, false), mk(x2, y1, x2, y2, false))
+        add(mk(x1, y1, x2, y1, true), mk(x1, y2, x2, y2, true), mk(x1, y1, x1, y2, false), mk(x2, y1, x2, y2, false))
       }
     })
 
@@ -231,10 +235,7 @@ function TrussProps({ t }: { t: Truss }) {
         <button
           className="btn btn-icon h-7 w-7"
           onClick={() => {
-            mutate((p) => {
-              p.truss = p.truss.filter((x) => x.id !== t.id)
-              p.fixtures = p.fixtures.filter((f) => !(Math.abs(f.z - t.height) < 0.01 && Math.min(t.x1, t.x2) - 0.1 <= f.x && f.x <= Math.max(t.x1, t.x2) + 0.1 && Math.min(t.y1, t.y2) - 0.1 <= f.y && f.y <= Math.max(t.y1, t.y2) + 0.1))
-            })
+            mutate((p) => removeTruss(p, t.id))
             select(null)
           }}
         >
@@ -243,7 +244,22 @@ function TrussProps({ t }: { t: Truss }) {
       }
     >
       <Sel label="Type" value={t.type} onChange={(type) => up({ type })} options={(Object.keys(TRUSS_INFO) as TrussType[]).map((k) => ({ value: k, label: TRUSS_INFO[k].name }))} />
-      <Num label="Trim height" value={t.height} onChange={(height) => up({ height })} unit="m" step={0.5} min={1} />
+      <Num
+        label="Trim height"
+        value={t.height}
+        onChange={(height) =>
+          mutate((p) => {
+            const tr = p.truss.find((x) => x.id === t.id)
+            if (!tr) return
+            // The lights hung on it go up and down with it.
+            for (const f of fixturesOn(p, tr)) f.z = height
+            tr.height = height
+          })
+        }
+        unit="m"
+        step={0.5}
+        min={1}
+      />
       <Sel
         label="Finish"
         value={t.finish ?? 'silver'}

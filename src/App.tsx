@@ -8,7 +8,7 @@ import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, useSync
 import { CompanyPanel } from './components/SiteSections'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ThemeButton } from './components/ThemePicker'
-import { Info, Shapes, AlertTriangle, Armchair, Castle, ClipboardList, Sparkles, Box, ChevronDown, Map as MapIcon, MonitorPlay, Send, Spline, Square, Copy, FolderOpen, HelpCircle, History, Home as HomeIcon, Keyboard, Magnet, PanelLeft, PanelRight, MoreHorizontal, MousePointer2, Hand, Plus, Redo2, Ruler, Save, Trash2, Undo2, Volume2 } from 'lucide-react'
+import { Info, Shapes, AlertTriangle, Armchair, Castle, ClipboardList, Sparkles, Box, ChevronDown, ChevronLeft, ChevronRight, Map as MapIcon, MonitorPlay, Send, Spline, Square, Copy, FolderOpen, HelpCircle, History, Home as HomeIcon, Keyboard, Magnet, PanelLeft, PanelRight, MoreHorizontal, MousePointer2, Hand, Plus, Redo2, Ruler, Save, Trash2, Undo2, Volume2 } from 'lucide-react'
 import { redo, saveNow, undo, useSave, useStore } from './store'
 import type { Project, Workspace } from './types'
 import { fmt, totals } from './lib/calc'
@@ -158,6 +158,17 @@ function Studio() {
   useEffect(() => {
     useStore.getState().setUI({ panel: null })
   }, [ui.workspace])
+  // Computers: hidden side panels give the canvas the room; CSS reads html[data-hide-left/right].
+  useEffect(() => {
+    const d = document.documentElement.dataset
+    d.hideLeft = !compact && ui.hideLeft ? '1' : ''
+    d.hideRight = !compact && ui.hideRight ? '1' : ''
+    try {
+      localStorage.setItem('unifest:panels', JSON.stringify({ left: ui.hideLeft, right: ui.hideRight }))
+    } catch {
+      /* private mode: not remembered */
+    }
+  }, [compact, ui.hideLeft, ui.hideRight])
 
   if (ui.home)
     return (
@@ -201,6 +212,7 @@ function Studio() {
         {EDIT_WS.includes(ui.workspace) && <TopStrip />}
         {['ground', 'stage', 'set', 'truss', 'led', 'seating', 'decor'].includes(ui.workspace) && <ToolRail />}
         {compact && ['ground', 'stage', 'set', 'truss', 'led', 'seating', 'decor', 'model'].includes(ui.workspace) && <PanelToggles />}
+        {!compact && PANEL_WS.includes(ui.workspace) && <PanelHandles />}
         <Guide />
       </div>
       <WarningsBar />
@@ -241,6 +253,26 @@ function Venues() {
         notify(`Venue set to ${v.name} · ${r.name}: ${r.w} × ${r.l} m`)
       }}
     />
+  )
+}
+
+const PANEL_WS = ['ground', 'stage', 'set', 'truss', 'led', 'sound', 'seating', 'decor', 'model']
+
+// Computers: a small tab on the edge of each side panel hides it (or brings it back), like Canva.
+function PanelHandles() {
+  const hideLeft = useStore((s) => s.ui.hideLeft)
+  const hideRight = useStore((s) => s.ui.hideRight)
+  const { setUI } = useStore.getState()
+  const tab = 'absolute top-1/2 -translate-y-1/2 z-30 h-14 w-4 flex items-center justify-center bg-panel border border-line text-mute hover:text-white hover:bg-raised transition-colors'
+  return (
+    <>
+      <button className={`${tab} rounded-r-lg border-l-0`} style={{ left: 'var(--aside-l)' }} onClick={() => setUI({ hideLeft: !hideLeft })} title={hideLeft ? 'Show the left panel ( [ )' : 'Hide the left panel for more canvas ( [ )'} aria-label={hideLeft ? 'Show left panel' : 'Hide left panel'}>
+        {hideLeft ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
+      </button>
+      <button className={`${tab} rounded-l-lg border-r-0`} style={{ right: 'var(--aside-r)' }} onClick={() => setUI({ hideRight: !hideRight })} title={hideRight ? 'Show the right panel ( ] )' : 'Hide the right panel for more canvas ( ] )'} aria-label={hideRight ? 'Show right panel' : 'Hide right panel'}>
+        {hideRight ? <ChevronLeft size={12} /> : <ChevronRight size={12} />}
+      </button>
+    </>
   )
 }
 
@@ -476,7 +508,7 @@ function MenuItem({ icon, label, hint, onClick }: { icon: React.ReactNode; label
 function TopStrip() {
   const ws = useStore((s) => s.ui.workspace)
   const device = useDevice((s) => s.kind)
-  const left = device !== 'desktop' ? 'left-3' : 'left-[272px]'
+  const left = device !== 'desktop' ? 'left-3' : 'left-[calc(var(--aside-l)+16px)]'
   return (
     <div className={`absolute top-4 ${left} right-4 z-20 flex flex-wrap items-start gap-2 pointer-events-none`} data-ws={ws}>
       <Hud />
@@ -548,7 +580,7 @@ function ToolRail() {
     { id: 'measure', icon: <Ruler size={15} />, tip: 'Measure (D)' },
   ]
   return (
-    <div className={`absolute ${device === 'desktop' ? 'right-[336px]' : 'right-3'} top-1/2 -translate-y-1/2 z-10 glass rounded-xl flex flex-col gap-1 p-1`}>
+    <div className={`absolute ${device === 'desktop' ? 'right-[calc(var(--aside-r)+16px)]' : 'right-3'} top-1/2 -translate-y-1/2 z-10 glass rounded-xl flex flex-col gap-1 p-1`}>
       {tools.map((t) => (
         <button key={t.id} className={`btn btn-icon ${ui.tool === t.id ? 'btn-on' : ''}`} title={t.tip} onClick={() => setUI({ tool: t.id })}>
           {t.icon}
@@ -767,14 +799,14 @@ function Shortcuts() {
     ['Shift+click', 'Pick more items to align, level or space evenly'],
     ['F', 'Fit to view'],
     ['+ / −', 'Zoom'],
-    ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'],
-    ['Ctrl+D', 'Duplicate selected screen'],
     ['Delete', 'Delete selection (or the bin button)'],
     ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo (also Ctrl+Y)'],
     ['Ctrl+D', 'Duplicate selection'],
     ['Ctrl+A', 'Select everything in this workspace'],
     ['Arrow keys', 'Nudge 0.1 m (Shift: 1 m)'],
     ['Esc', 'Deselect'],
+    ['[ / ]', 'Hide or show the left / right panel'],
+    ['\\', 'Hide or show both panels (more canvas)'],
     ['Ctrl+S', 'Save'],
     ['1 – 7', 'Switch workspace'],
   ]
@@ -796,8 +828,11 @@ function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el?.isContentEditable) return
       const { ui, setUI, mutate, select, notify } = useStore.getState()
+      // With a dialog open, keys belong to the dialog: never delete, nudge or add things hidden behind it.
+      const dialog = ui.wizardOpen || ui.venuesOpen || ui.shortcutsOpen || !!document.querySelector('[role="dialog"][aria-modal="true"]')
+      if (dialog && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) return
       const mod = e.ctrlKey || e.metaKey
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault()
@@ -806,10 +841,12 @@ function useShortcuts() {
       if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), redo())
       if (mod && e.key.toLowerCase() === 's') return (e.preventDefault(), notify(saveNow() ? 'Saved' : 'Could not save'))
       // Edit shortcuts work in the 2D workspaces; the 3D views have their own keys.
-      const editing = EDIT_WS.includes(ui.workspace) && !ui.home
-      if (mod && e.key.toLowerCase() === 'd' && editing) return (e.preventDefault(), duplicateSelection())
+      // The Sound tab keeps its own speaker selection, so the global edit keys must not act on a hidden item there.
+      const editing = EDIT_WS.includes(ui.workspace) && ui.workspace !== 'sound' && !ui.home
+      // Holding Ctrl+D (or N) must not make dozens of copies through key repeat.
+      if (mod && e.key.toLowerCase() === 'd' && editing) return (e.preventDefault(), !e.repeat && duplicateSelection())
       if (mod && e.key.toLowerCase() === 'a' && editing) return (e.preventDefault(), selectAll())
-      if (mod) return
+      if (mod || ui.home) return
       const k = e.key.toLowerCase()
       if (k === 'v') setUI({ tool: 'select' })
       if (k === 'h') setUI({ tool: 'pan' })
@@ -817,6 +854,13 @@ function useShortcuts() {
       if (k === 'm') setUI({ magnet: !ui.magnet })
       if (k === 'b' && ui.workspace === 'led') setUI({ tool: ui.tool === 'paint' ? 'select' : 'paint' })
       if (k === '?') setUI({ shortcutsOpen: true })
+      // Hide or show the side panels for more canvas: [ left, ] right, \ both.
+      if (k === '[') setUI({ hideLeft: !ui.hideLeft })
+      if (k === ']') setUI({ hideRight: !ui.hideRight })
+      if (k === '\\') {
+        const both = !(ui.hideLeft && ui.hideRight)
+        setUI({ hideLeft: both, hideRight: both })
+      }
       if (k === 'escape') setUI({ tool: 'select' })
       if (/^[1-9]$/.test(k) && KEYED[Number(k) - 1]) setUI({ workspace: KEYED[Number(k) - 1].id, tool: 'select' })
       if ((k === 'delete' || k === 'backspace') && ui.selection && editing) return (e.preventDefault(), deleteSelection())
@@ -830,7 +874,7 @@ function useShortcuts() {
         if (ui.workspace === 'led') nudgeSelection(ax * step, 0, -ay * step)
         else nudgeSelection(ax * step, ay * step)
       }
-      if (k === 'n' && ui.workspace === 'led') mutate((p) => void p.screens.push(newScreen(p)))
+      if (k === 'n' && ui.workspace === 'led' && !e.repeat) mutate((p) => void p.screens.push(newScreen(p)))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

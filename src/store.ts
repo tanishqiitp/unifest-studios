@@ -41,6 +41,9 @@ interface UI {
   warningsOpen: boolean
   // Phones and tablets: which side panel is open as a drawer.
   panel: 'left' | 'right' | null
+  // Computers: side panels the user has hidden to give the canvas more room (remembered in this browser).
+  hideLeft: boolean
+  hideRight: boolean
   toast: string | null
 }
 
@@ -89,6 +92,14 @@ const resume = (() => {
   }
 })()
 
+const hidden = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('unifest:panels') || '{}') as { left?: boolean; right?: boolean }
+  } catch {
+    return {}
+  }
+})()
+
 export const useStore = create<State>()(
   temporal(
     (set, get) => ({
@@ -109,6 +120,8 @@ export const useStore = create<State>()(
         wizardPrefill: null,
         warningsOpen: false,
         panel: null,
+        hideLeft: !!hidden.left,
+        hideRight: !!hidden.right,
         toast: null,
       },
       mutate: (fn) => {
@@ -207,8 +220,11 @@ function reconcileSelection() {
     set: p.set,
     comment: (p as unknown as { comments?: { id: string }[] }).comments,
   }
-  const list = lists[sel.kind]
-  if (list && !list.some((x) => x.id === sel.id)) useStore.setState({ ui: { ...ui, selection: null, extra: [] } })
+  const exists = (s: { kind: string; id: string }) => !lists[s.kind] || lists[s.kind]!.some((x) => x.id === s.id)
+  if (!exists(sel)) return useStore.setState({ ui: { ...ui, selection: null, extra: [] } })
+  // Shift+clicked extras an undo removed would otherwise stay counted in "Delete N items".
+  const extra = ui.extra.filter(exists)
+  if (extra.length !== ui.extra.length) useStore.setState({ ui: { ...ui, extra } })
 }
 export const undo = () => {
   lastControl = null

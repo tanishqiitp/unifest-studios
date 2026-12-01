@@ -579,13 +579,13 @@ function CustomPanelModal({ onClose }: { onClose: () => void }) {
       <div className="grid grid-cols-2 gap-3">
         <Txt label="Brand" value={p.brand} onChange={(brand) => setP({ ...p, brand })} />
         <Txt label="Model" value={p.model} onChange={(model) => setP({ ...p, model })} />
-        <Num label="Pixel pitch" value={p.pitch} onChange={up('pitch')} unit="mm" step={0.01} />
+        <Num label="Pixel pitch" value={p.pitch} onChange={up('pitch')} unit="mm" step={0.01} min={0.5} />
         <Num label="Viewing angle" value={p.viewAngle} onChange={up('viewAngle')} unit="°" />
-        <Num label="Cabinet width" value={p.w} onChange={up('w')} unit="mm" step={1} />
-        <Num label="Cabinet height" value={p.h} onChange={up('h')} unit="mm" step={1} />
-        <Num label="Pixels wide" value={p.pxW} onChange={up('pxW')} unit="px" int step={1} />
-        <Num label="Pixels high" value={p.pxH} onChange={up('pxH')} unit="px" int step={1} />
-        <Num label="Weight" value={p.weight} onChange={up('weight')} unit="kg" />
+        <Num label="Cabinet width" value={p.w} onChange={up('w')} unit="mm" step={1} min={50} />
+        <Num label="Cabinet height" value={p.h} onChange={up('h')} unit="mm" step={1} min={50} />
+        <Num label="Pixels wide" value={p.pxW} onChange={up('pxW')} unit="px" int step={1} min={1} />
+        <Num label="Pixels high" value={p.pxH} onChange={up('pxH')} unit="px" int step={1} min={1} />
+        <Num label="Weight" value={p.weight} onChange={up('weight')} unit="kg" min={0} />
         <Num label="Max power" value={p.maxW} onChange={up('maxW')} unit="W" step={1} />
         <Num label="Average power" value={p.avgW} onChange={up('avgW')} unit="W" step={1} />
         <Check label="Outdoor rated" checked={p.outdoor} onChange={(outdoor) => setP({ ...p, outdoor })} />

@@ -6,6 +6,7 @@ import { Arc, Arrow, Circle, Ellipse, Group, Image as KImage, Line, Rect, Text, 
 import type Konva from 'konva'
 import { nanoid } from 'nanoid'
 import { Box, Circle as CircleIcon, Copy, FlipHorizontal2, ImageIcon, Layers, LayoutGrid, Link2Off, MousePointer2, Palette, Pentagon, PenLine, Square, Trash2, Triangle as TriangleIcon, Wand2 } from 'lucide-react'
+import { Thumb } from '../components/Thumb'
 import { useStore } from '../store'
 import type { Project, SetKind, SetPiece, Skin } from '../types'
 import { PlanCanvas, useView } from '../components/PlanCanvas'
@@ -84,8 +85,9 @@ export function SetDesignWorkspace() {
                 {(Object.keys(SET_KINDS) as SetKind[])
                   .filter((k) => SET_KINDS[k].group === g)
                   .map((k) => (
-                    <button key={k} className="rounded-lg border border-line px-2 py-2 text-[11px] text-left hover:border-line-hi hover:bg-raised" title={SET_KINDS[k].tip} onClick={() => add(k)}>
-                      + {SET_KINDS[k].name}
+                    <button key={k} className="lib-tile" title={SET_KINDS[k].tip} onClick={() => add(k)}>
+                      <Thumb spec={{ type: 'set', kind: k }} />
+                      <span className="lib-name">{SET_KINDS[k].name}</span>
                     </button>
                   ))}
               </div>

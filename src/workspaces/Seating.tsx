@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { nanoid } from 'nanoid'
 import { Copy, Download, Sparkles, Trash2, UserPlus, Users, Wand2, X } from 'lucide-react'
+import { Thumb } from '../components/Thumb'
+import { nextTableNumber } from '../lib/actions'
 import { useStore } from '../store'
 import type { Guest, Meal, Table } from '../types'
 import { PlanCanvas } from '../components/PlanCanvas'
@@ -24,19 +26,20 @@ export function SeatingWorkspace() {
               <button
                 key={pr.id}
                 title={pr.hint}
-                className="rounded-lg border border-line px-2 py-2 text-left hover:border-line-hi hover:bg-raised transition-colors"
+                className="lib-tile"
                 onClick={() =>
                   useStore.getState().mutate((p) => {
                     const a = defaultArea(p)
-                    const n = p.tables.filter((t) => isSeated(t.kind) && t.kind !== 'row').length + 1
+                    const n = nextTableNumber(p)
                     const t = newTable(pr, a.x + a.w / 2, a.y + 2, isSeated(pr.kind) && pr.kind !== 'row' ? String(n) : pr.name)
                     p.tables.push(t)
                     setTimeout(() => select({ kind: 'table', id: t.id }))
                   })
                 }
               >
-                <div className="text-[11px] font-medium">{pr.name}</div>
-                <div className="text-[10px] text-mute">{pr.seats ? `${pr.seats} seats` : pr.kind === 'cocktail' ? 'standing' : `${pr.w}×${pr.l} m`}</div>
+                <Thumb spec={{ type: 'table', kind: pr.id }} />
+                <div className="lib-name">{pr.name}</div>
+                <div className="text-[10px] text-mute px-0.5 -mt-0.5">{pr.seats ? `${pr.seats} seats` : pr.kind === 'cocktail' ? 'standing' : `${pr.w}×${pr.l} m`}</div>
               </button>
             ))}
           </div>
@@ -247,7 +250,7 @@ function TablePanel({ t }: { t: Table }) {
         title={preset?.name.replace(/ \d.*/, '') ?? 'Table'}
         right={
           <div className="flex gap-1">
-            <button className="btn btn-icon h-7 w-7" title="Duplicate" onClick={() => mutate((p) => void p.tables.push({ ...t, id: nanoid(8), x: t.x + 0.5 + t.w, label: isSeated(t.kind) && t.kind !== 'row' ? String(p.tables.length + 1) : t.label }))}>
+            <button className="btn btn-icon h-7 w-7" title="Duplicate" onClick={() => mutate((p) => void p.tables.push({ ...t, id: nanoid(8), x: t.x + 0.5 + t.w, label: isSeated(t.kind) && t.kind !== 'row' ? String(nextTableNumber(p)) : t.label }))}>
               <Copy size={13} />
             </button>
             <button

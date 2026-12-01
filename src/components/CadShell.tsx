@@ -74,7 +74,7 @@ export function CadShell({ ws, home, children, extraBar }: { ws: string; home: F
 
 export function ViewBar({ layout, setLayout, extra, quad }: { layout: CadLayout; setLayout: (l: CadLayout) => void; extra?: ReactNode; quad: boolean }) {
   return (
-    <div className={`absolute left-3 top-1/2 -translate-y-1/2 z-10 glass rounded-xl flex flex-col items-stretch gap-1 p-1 ${quad ? 'scale-90 origin-left' : ''}`}>
+    <div className={`absolute left-6 top-1/2 -translate-y-1/2 z-10 glass rounded-xl flex flex-col items-stretch gap-1 p-1 ${quad ? 'scale-90 origin-left' : ''}`}>
       {(['front', 'top', 'side', '3d', 'quad'] as CadLayout[]).map((v) => (
         <button key={v} className={`btn h-8 px-2.5 text-[11px] justify-center ${layout === v ? 'btn-on' : ''}`} title={v === 'quad' ? 'Front, top, side and 3D at once, like CAD' : `${v === '3d' ? '3D' : NAME[v as FlatView]} view`} onClick={() => setLayout(v)}>
           {v === 'quad' ? (
