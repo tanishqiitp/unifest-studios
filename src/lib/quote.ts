@@ -1,7 +1,5 @@
 import { hasOpening, setLedArea } from './setpieces'
 import { partArea } from './parts'
-import { jsPDF } from 'jspdf'
-import { autoTable } from 'jspdf-autotable'
 import type { Decor, DecorKind, Project, QuoteSettings } from '../types'
 import { equipmentList, type EquipRow } from './export/equipment'
 import { slug } from './export/files'
@@ -231,7 +229,9 @@ export function quoteCSV(p: Project) {
 // jsPDF's default fonts have no rupee glyph, so the PDF writes "Rs.".
 const money = (n: number) => `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-export function exportQuotePDF(p: Project) {
+/** Download the quotation as a PDF. The PDF library (about 400 KB) loads only when this runs. */
+export async function exportQuotePDF(p: Project) {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   const q = p.quote ?? defaultQuote()
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
   const W = doc.internal.pageSize.getWidth()

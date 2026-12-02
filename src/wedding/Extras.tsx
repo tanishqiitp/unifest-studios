@@ -8,7 +8,7 @@ import { THEMES, themeById, type Theme } from '../lib/themes'
 import { DECOR, DECOR_GROUPS } from '../lib/decor'
 import { Thumb } from '../components/Thumb'
 import { Empty, Section, Txt } from '../components/ui'
-import { readImage } from '../workspaces/Decor'
+import { readImage } from '../lib/image'
 
 type Up = (fn: (w: Wedding) => void) => void
 type TabProps = { w: Wedding; up: Up }

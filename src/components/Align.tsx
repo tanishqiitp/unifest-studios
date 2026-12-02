@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { Group, Line } from 'react-konva'
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -16,11 +15,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useStore } from '../store'
-import { useView } from './PlanCanvas'
 import { applyBox, CAD_EDITS, cadItems, toRect, type Box3, type CadItem } from '../lib/cad'
 import { alignBoxes, snapRect, type AlignOp, type Guide } from '../lib/snap'
 import { stageBounds } from '../lib/calc'
-import { real } from '../lib/theme'
 
 // ---------------------------------------------------------------- live guide lines
 
@@ -30,26 +27,6 @@ export const useGuides = create<{ pane: string | null; lines: Guide[]; set: (pan
   lines: [],
   set: (pane, lines) => set({ pane, lines }),
 }))
-
-export function SnapGuides({ pane }: { pane: string }) {
-  const v = useView()
-  const g = useGuides()
-  if (g.pane !== pane || !g.lines.length) return null
-  return (
-    <Group listening={false}>
-      {g.lines.map((l, i) => (
-        <Line
-          key={i}
-          points={l.vertical ? [l.at, l.from, l.at, l.to] : [l.from, l.at, l.to, l.at]}
-          stroke={real('#ff4fa3')}
-          strokeWidth={1.25}
-          dash={[6 / v.scale, 4 / v.scale]}
-          strokeScaleEnabled={false}
-        />
-      ))}
-    </Group>
-  )
-}
 
 // ---------------------------------------------------------------- align bar
 

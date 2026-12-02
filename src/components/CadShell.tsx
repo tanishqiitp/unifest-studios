@@ -9,7 +9,8 @@ import { PlanCanvas, useView } from './PlanCanvas'
 import { applyBox, CAD_EDITS, cadItems, fromRect, toRect, type CadItem, type FlatView } from '../lib/cad'
 // The 3D pane (three.js) loads only when a 3D view is opened, keeping the first page load light.
 const SetCad3D = lazy(() => retryImport(() => import('../workspaces/SetCad3D')).then((m) => ({ default: m.SetCad3D })))
-import { AlignBar, SnapGuides, useGuides } from './Align'
+import { AlignBar, useGuides } from './Align'
+import { SnapGuides } from './SnapGuides'
 import { snapRect } from '../lib/snap'
 
 // CAD-style views for a workspace: its own editor (the "home" view) plus the other flat views and 3D,
