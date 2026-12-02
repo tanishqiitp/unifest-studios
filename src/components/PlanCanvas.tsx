@@ -1,3 +1,4 @@
+import '../lib/canvasTheme'
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Group, Layer, Line, Rect, Stage, Text } from 'react-konva'
 import type Konva from 'konva'

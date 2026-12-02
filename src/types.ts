@@ -140,6 +140,15 @@ export type DecorKind =
   | 'centrepiece'
   | 'photo-booth'
   | 'entrance-gate'
+  | 'havan'
+  | 'jhoola'
+  | 'couple-sofa'
+  | 'buffet'
+  | 'live-counter'
+  | 'floor-seating'
+  | 'mehendi-station'
+  | 'kalash'
+  | 'banana-tree'
   | 'cold-pyro'
   | 'smoke'
   | 'co2-jet'
@@ -176,6 +185,7 @@ export interface Decor {
   proxy?: boolean // show only a box (for very heavy models)
   hidden?: string[] // names of model parts switched off
   preset?: string // added by a ready-made arrangement (re-applying it replaces these)
+  style?: 'traditional' | 'floral' | 'glass' | 'south' // mandap look
 }
 
 // Scenic set pieces, designed in the front view (Set Design workspace).

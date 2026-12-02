@@ -17,27 +17,29 @@ import { readProjectFile, readShareHash } from './lib/export/files'
 import { fetchShare, shareCodeFromPath, useAuth } from './lib/cloud'
 import { AccountButton } from './components/Account'
 import { generateProject, EVENT_TYPES, TEMPLATES, type EventType, type WizardInput } from './lib/templates'
-import { LedWorkspace, newScreen } from './workspaces/Led'
-import { SoundWorkspace } from './workspaces/Sound'
-import { GroundWorkspace } from './workspaces/Ground'
-import { StageWorkspace } from './workspaces/Stage'
-import { TrussWorkspace } from './workspaces/Truss'
-import { DeliverWorkspace } from './workspaces/Deliver'
-import { SeatingWorkspace } from './workspaces/Seating'
-import { DecorWorkspace } from './workspaces/Decor'
-import { SetDesignWorkspace } from './workspaces/SetDesign'
-import { PlanWorkspace } from './workspaces/Plan'
-import { ClientFeedback } from './components/ClientFeedback'
 import { seatCount } from './lib/seating'
 import { Check, Modal, Num, Seg, Sel, Txt } from './components/ui'
 import { Home } from './components/Home'
-import { VenueFinder } from './components/VenueFinder'
 import { Guide } from './components/Guide'
 import { aiConfig, planToProject, readBrief, rulePlan } from './lib/brief'
 import { THEMES } from './lib/themes'
 import { useDevice, isCompact, type DevicePref } from './lib/device'
 
 // The 3D engine is large, so it loads only when someone opens a 3D view.
+// Each workspace downloads when it is first opened, so the first screen appears sooner (most of all on phones).
+const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => retryImport(load).then((m) => ({ default: m[name] })))
+const GroundWorkspace = page(() => import('./workspaces/Ground'), 'GroundWorkspace')
+const StageWorkspace = page(() => import('./workspaces/Stage'), 'StageWorkspace')
+const TrussWorkspace = page(() => import('./workspaces/Truss'), 'TrussWorkspace')
+const LedWorkspace = page(() => import('./workspaces/Led'), 'LedWorkspace')
+const SoundWorkspace = page(() => import('./workspaces/Sound'), 'SoundWorkspace')
+const SeatingWorkspace = page(() => import('./workspaces/Seating'), 'SeatingWorkspace')
+const DecorWorkspace = page(() => import('./workspaces/Decor'), 'DecorWorkspace')
+const SetDesignWorkspace = page(() => import('./workspaces/SetDesign'), 'SetDesignWorkspace')
+const PlanWorkspace = page(() => import('./workspaces/Plan'), 'PlanWorkspace')
+const DeliverWorkspace = page(() => import('./workspaces/Deliver'), 'DeliverWorkspace')
+const ClientFeedback = lazy(() => retryImport(() => import('./components/ClientFeedback')).then((m) => ({ default: m.ClientFeedback })))
+const VenueFinder = lazy(() => retryImport(() => import('./components/VenueFinder')).then((m) => ({ default: m.VenueFinder })))
 const Viz3DWorkspace = lazy(() => retryImport(() => import('./workspaces/Viz3D')).then((m) => ({ default: m.Viz3DWorkspace })))
 const ModelWorkspace = lazy(() => retryImport(() => import('./workspaces/Model')).then((m) => ({ default: m.ModelWorkspace })))
 const Viewer = lazy(() => retryImport(() => import('./workspaces/Viz3D')).then((m) => ({ default: m.Viewer })))
@@ -83,8 +85,20 @@ const stepOf = (ws: Workspace) => STEPS.find((s) => s.tabs.includes(ws)) ?? STEP
 const lastTab: Partial<Record<(typeof STEPS)[number]['id'], Workspace>> = {}
 useStore.subscribe((s) => void (lastTab[stepOf(s.ui.workspace).id] = s.ui.workspace))
 
+const WeddingPlanner = lazy(() => retryImport(() => import('./wedding/WeddingPlanner')).then((m) => ({ default: m.WeddingPlanner })))
+const WeddingPublic = lazy(() => retryImport(() => import('./wedding/Online')).then((m) => ({ default: m.WeddingPublic })))
+const weddingCode = () => location.pathname.match(/^\/w\/([A-Za-z0-9_-]{8,32})\/?$/)?.[1] ?? null
+
 export default function App() {
   const [shared] = useState(() => !!readShareHash() || !!shareCodeFromPath())
+  const [wcode] = useState(weddingCode)
+  // A couple's wedding website or portal (/w/<code>): its own public page.
+  if (wcode)
+    return (
+      <Suspense fallback={<Loading3D />}>
+        <WeddingPublic code={wcode} />
+      </Suspense>
+    )
   if (shared) return <SharedView />
   return <Studio />
 }
@@ -124,7 +138,11 @@ function SharedView() {
             <Viewer project={p} compact />
           </Suspense>
         </Safe3D>
-        {code && <ClientFeedback code={code} />}
+        {code && (
+          <Suspense fallback={null}>
+            <ClientFeedback code={code} />
+          </Suspense>
+        )}
       </div>
     </div>
   )
@@ -170,6 +188,15 @@ function Studio() {
     }
   }, [compact, ui.hideLeft, ui.hideRight])
 
+  if (ui.wedding)
+    return (
+      <>
+        <Suspense fallback={<Loading3D />}>
+          <WeddingPlanner id={ui.wedding} />
+        </Suspense>
+        {ui.toast && <Toast msg={ui.toast} />}
+      </>
+    )
   if (ui.home)
     return (
       <>
@@ -184,6 +211,7 @@ function Studio() {
       <TopBar />
       <div className="relative flex-1 min-h-0">
         <ErrorBoundary key={ui.workspace} where={`workspace ${ui.workspace}`} fallback={(_, reset) => <AppCrash onHome={() => (useStore.getState().setUI({ workspace: 'ground' }), reset())} />}>
+        <Suspense fallback={<WorkspaceLoading />}>
         {ui.workspace === 'ground' && <GroundWorkspace />}
         {ui.workspace === 'stage' && <StageWorkspace />}
         {ui.workspace === 'truss' && <TrussWorkspace />}
@@ -208,6 +236,7 @@ function Studio() {
         {ui.workspace === 'set' && <SetDesignWorkspace />}
         {ui.workspace === 'plan' && <PlanWorkspace />}
         {ui.workspace === 'deliver' && <DeliverWorkspace />}
+        </Suspense>
         </ErrorBoundary>
         {EDIT_WS.includes(ui.workspace) && <TopStrip />}
         {['ground', 'stage', 'set', 'truss', 'led', 'seating', 'decor'].includes(ui.workspace) && <ToolRail />}
@@ -237,6 +266,7 @@ function Venues() {
   const home = useStore((s) => s.ui.home)
   const { setUI, mutate, notify } = useStore.getState()
   return (
+    <Suspense fallback={null}>
     <VenueFinder
       onClose={() => setUI({ venuesOpen: false })}
       onPick={(v, r) => {
@@ -253,6 +283,7 @@ function Venues() {
         notify(`Venue set to ${v.name} · ${r.name}: ${r.w} × ${r.l} m`)
       }}
     />
+    </Suspense>
   )
 }
 
@@ -308,6 +339,7 @@ const LAYOUTS: { value: DevicePref; label: string }[] = [
 ]
 
 function TopBar() {
+  const wfn = useStore((s) => s.ui.weddingFn)
   const ui = useStore((s) => s.ui)
   const project = useStore((s) => s.project)
   const { setUI, mutate, notify, setProject } = useStore.getState()
@@ -385,9 +417,14 @@ function TopBar() {
   return (
     <header className="shrink-0 border-b border-line bg-ink" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
     <div className={`h-14 flex items-center ${phone ? 'gap-1.5 px-2' : 'gap-3 px-4'}`}>
-      <button title="All projects" onClick={() => (saveNow(), setUI({ home: true, wizardOpen: false }))}>
+      <button title="All projects" onClick={() => (saveNow(), setUI({ home: true, wizardOpen: false, weddingFn: null }))}>
         <Logo />
       </button>
+      {wfn && (
+        <button className="btn h-8 shrink-0 max-w-[200px]" title="Back to the Wedding Planner" onClick={() => (saveNow(), setUI({ wedding: wfn.wid, weddingFn: null }))}>
+          <ChevronLeft size={13} /> <span className="truncate">{wfn.name}</span>
+        </button>
+      )}
       {!phone && <div className="w-px h-6 bg-line" />}
       <input
         className={`bg-transparent text-sm font-medium ${phone ? 'flex-1 min-w-0' : 'w-32 shrink-0 2xl:w-44'} rounded-md px-2 h-8 border border-transparent hover:border-line focus:border-white outline-none`}
@@ -874,7 +911,7 @@ function useShortcuts() {
         if (ui.workspace === 'led') nudgeSelection(ax * step, 0, -ay * step)
         else nudgeSelection(ax * step, ay * step)
       }
-      if (k === 'n' && ui.workspace === 'led' && !e.repeat) mutate((p) => void p.screens.push(newScreen(p)))
+      if (k === 'n' && ui.workspace === 'led' && !e.repeat) void import('./workspaces/Led').then(({ newScreen }) => mutate((p) => void p.screens.push(newScreen(p))))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -883,3 +920,7 @@ function useShortcuts() {
 
 
 // Contact details, feedback and company info, kept out of the canvas.
+
+function WorkspaceLoading() {
+  return <div className="h-full flex items-center justify-center text-xs text-mute">Loading…</div>
+}

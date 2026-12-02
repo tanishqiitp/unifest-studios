@@ -6,7 +6,8 @@ import type { GroundItem, Project, Table } from '../types'
 import { CHAIR, isSeated, seatPositions } from '../lib/seating'
 import { fmt, rigging, screenColumns, screenStats, TRUSS_INFO } from '../lib/calc'
 import { useSnap, useView } from './PlanCanvas'
-import { clearGuides, SnapGuides, topSnap } from './Align'
+import { clearGuides, topSnap } from './Align'
+import { SnapGuides } from './SnapGuides'
 import { DecorNode } from './DecorNode'
 
 export const GROUND_STYLE: Record<GroundItem['kind'], { fill: string; stroke: string; name: string; tip: string }> = {

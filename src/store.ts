@@ -44,6 +44,10 @@ interface UI {
   // Computers: side panels the user has hidden to give the canvas more room (remembered in this browser).
   hideLeft: boolean
   hideRight: boolean
+  // Wedding Planner: the wedding open on its own page ('new' starts one), and the wedding function whose
+  // layout is open in the studio (for the "back to the wedding" link).
+  wedding: string | null
+  weddingFn: { wid: string; fnId: string; name: string } | null
   toast: string | null
 }
 
@@ -122,6 +126,8 @@ export const useStore = create<State>()(
         panel: null,
         hideLeft: !!hidden.left,
         hideRight: !!hidden.right,
+        wedding: null,
+        weddingFn: null,
         toast: null,
       },
       mutate: (fn) => {

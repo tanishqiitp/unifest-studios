@@ -10,29 +10,10 @@ import { TopView } from '../components/TopView'
 import { stageBounds } from '../lib/calc'
 import { DECOR, DECOR_GROUPS, decorPreset, freeSpot, newDecor } from '../lib/decor'
 import { deleteModel, MAX_MODEL_MB, saveModel } from '../lib/models'
-import { Check, Num, Section, Stat, Txt } from '../components/ui'
+import { Check, Num, Section, Sel, Stat, Txt } from '../components/ui'
 
-// Read an image file as a data URL, shrunk so projects stay small enough to save and share.
-export function readImage(f: File, max = 1024): Promise<string> {
-  return new Promise((res, rej) => {
-    const r = new FileReader()
-    r.onerror = () => rej(r.error)
-    r.onload = () => {
-      const img = new Image()
-      img.onload = () => {
-        const k = Math.min(1, max / Math.max(img.width, img.height))
-        const c = document.createElement('canvas')
-        c.width = Math.round(img.width * k)
-        c.height = Math.round(img.height * k)
-        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-        res(c.toDataURL(f.type === 'image/png' || f.type === 'image/svg+xml' ? 'image/png' : 'image/jpeg', 0.85))
-      }
-      img.onerror = () => rej(new Error('Could not read that image'))
-      img.src = String(r.result)
-    }
-    r.readAsDataURL(f)
-  })
-}
+import { readImage } from '../lib/image'
+export { readImage }
 
 export function DecorWorkspace() {
   const project = useStore((s) => s.project)
@@ -184,6 +165,19 @@ function DecorProps({ d }: { d: Decor }) {
         <span className="label">Colour</span>
         <input type="color" value={d.color} onChange={(e) => up({ color: e.target.value })} className="h-7 w-14 bg-transparent border border-line rounded" />
       </label>
+      {d.kind === 'mandap' && (
+        <Sel
+          label="Mandap style"
+          value={d.style ?? 'traditional'}
+          options={[
+            { value: 'traditional', label: 'Traditional' },
+            { value: 'floral', label: 'Floral' },
+            { value: 'glass', label: 'Glass and fairy lights' },
+            { value: 'south', label: 'South Indian (Kerala)' },
+          ]}
+          onChange={(style) => up({ style })}
+        />
+      )}
       {info.effect && (
         <>
           <Num label="Intensity" value={Math.round((d.intensity ?? 0.8) * 100)} onChange={(v) => up({ intensity: v / 100 })} unit="%" step={10} min={10} max={100} int />

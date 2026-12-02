@@ -5,7 +5,7 @@ import { useDevice } from '../lib/device'
 import { deleteSelection, duplicateSelection } from '../lib/actions'
 import { fixAutoRig, fixGroundInside, fixTableInside, stageFit, stageKey } from '../lib/fixes'
 import { runAlign, useAlignTargets } from './Align'
-import { readImage } from '../workspaces/Decor'
+import { readImage } from '../lib/image'
 import { nanoid } from 'nanoid'
 import type { Project } from '../types'
 

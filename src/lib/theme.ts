@@ -1,6 +1,4 @@
 import { create } from 'zustand'
-import Konva from 'konva'
-import { SceneContext } from 'konva/lib/Context'
 
 // Dark (default) and light mode. CSS tokens switch on html[data-theme]; the 2D canvases switch by
 // remapping greys as they are drawn, so every plan view follows the theme without its own colours.
@@ -37,8 +35,12 @@ function apply(t: Theme) {
   if (typeof document === 'undefined') return
   document.documentElement.dataset.theme = t
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#ffffff' : '#000000')
-  Konva.stages.forEach((s) => s.batchDraw())
+  redraw()
 }
+
+// The 2D canvas registers how to redraw itself (lib/canvasTheme), so this file doesn't load the canvas library.
+let redraw = () => {}
+export const onThemeRedraw = (f: () => void) => void (redraw = f)
 
 // ---- canvas colour remap: greys flip lightness, real colours stay as they are ----
 const cache = new Map<string, string>()
@@ -82,13 +84,6 @@ export function themeColor(c: string): string {
   }
   cache.set(c, out)
   return out
-}
-
-const COLOR_ATTRS = new Set(['fillStyle', 'strokeStyle', 'shadowColor'])
-const proto = SceneContext.prototype as unknown as { setAttr: (a: string, v: unknown) => void }
-const orig = proto.setAttr
-proto.setAttr = function (a: string, v: unknown) {
-  orig.call(this, a, COLOR_ATTRS.has(a) && typeof v === 'string' ? themeColor(v) : v)
 }
 
 apply(useTheme.getState().theme)

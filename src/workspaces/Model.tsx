@@ -56,7 +56,7 @@ import { PartsScene, fromThree, rotFromThree, type Shading } from './Parts3D'
 import { alignMoves, boundsOf, distributeMoves, dropMove, gapBetween, matchScale, sizeOf, snapToParts, stackMove, type Axis3, type Box, type Edge } from '../lib/arrange'
 import { SetItems } from './Set3D'
 import { Things } from './SetCad3D'
-import { readImage } from './Decor'
+import { readImage } from '../lib/image'
 
 const NO_PARTS: Part[] = []
 

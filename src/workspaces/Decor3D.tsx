@@ -59,6 +59,24 @@ function DecorMesh({ d, brand, show, motion, dropAt }: { d: Decor; brand?: Brand
       return <Booth d={d} brand={brand} />
     case 'entrance-gate':
       return <Gate d={d} />
+    case 'havan':
+      return <Havan d={d} show={show} motion={motion} />
+    case 'jhoola':
+      return <Jhoola d={d} />
+    case 'couple-sofa':
+      return <CoupleSofa d={d} />
+    case 'buffet':
+      return <Buffet d={d} />
+    case 'live-counter':
+      return <LiveCounter d={d} />
+    case 'floor-seating':
+      return <FloorSeating d={d} />
+    case 'mehendi-station':
+      return <MehendiStation d={d} />
+    case 'kalash':
+      return <Kalash d={d} />
+    case 'banana-tree':
+      return <BananaTree d={d} />
     case 'banner':
     case 'standee':
     case 'flag':
@@ -71,7 +89,7 @@ function DecorMesh({ d, brand, show, motion, dropAt }: { d: Decor; brand?: Brand
 
 // ---------------------------------------------------------------- decor
 
-function Mandap({ d }: { d: Decor }) {
+function MandapTraditional({ d }: { d: Decor }) {
   const r = Math.min(d.w, d.d) * 0.04 + 0.08
   const corners: [number, number][] = [
     [-d.w / 2 + r, -d.d / 2 + r],
@@ -100,6 +118,169 @@ function Mandap({ d }: { d: Decor }) {
       </mesh>
       <mesh position={[0, d.h - 0.85, 0]}>
         <boxGeometry args={[d.w, 0.12, d.d]} />
+        <meshStandardMaterial color="#c9a14a" metalness={0.7} roughness={0.3} />
+      </mesh>
+    </group>
+  )
+}
+
+// Mandap looks: traditional (default), floral, glass and South Indian.
+function Mandap({ d }: { d: Decor }) {
+  if (d.style === 'floral') return <MandapFloral d={d} />
+  if (d.style === 'glass') return <MandapGlass d={d} />
+  if (d.style === 'south') return <MandapSouth d={d} />
+  return <MandapTraditional d={d} />
+}
+
+function mandapCorners(d: Decor, r: number): [number, number][] {
+  return [
+    [-d.w / 2 + r, -d.d / 2 + r],
+    [d.w / 2 - r, -d.d / 2 + r],
+    [-d.w / 2 + r, d.d / 2 - r],
+    [d.w / 2 - r, d.d / 2 - r],
+  ]
+}
+
+function MandapFloral({ d }: { d: Decor }) {
+  const r = Math.min(d.w, d.d) * 0.04 + 0.08
+  const ph = d.h - 0.9
+  const n = Math.max(6, Math.round(ph / 0.22))
+  const rr = Math.hypot(d.w, d.d) / 2
+  const fringe = Math.ceil(d.w / 0.35)
+  return (
+    <group>
+      <mesh position={[0, 0.15, 0]} receiveShadow castShadow>
+        <boxGeometry args={[d.w + 0.6, 0.3, d.d + 0.6]} />
+        <meshStandardMaterial color="#efe6d6" roughness={0.6} />
+      </mesh>
+      {mandapCorners(d, r).map(([x, z], i) => (
+        <group key={i} position={[x, 0.3, z]}>
+          <mesh position={[0, ph / 2, 0]} castShadow>
+            <cylinderGeometry args={[r, r * 1.2, ph, 12]} />
+            <meshStandardMaterial color="#3d5a2a" roughness={0.8} />
+          </mesh>
+          {Array.from({ length: n }, (_, k) => {
+            const a = k * 2.4 + i
+            return (
+              <mesh key={k} position={[Math.cos(a) * r * 1.1, 0.1 + (k / n) * (ph - 0.1), Math.sin(a) * r * 1.1]}>
+                <sphereGeometry args={[r * 1.1, 8, 6]} />
+                <meshStandardMaterial color={k % 3 === 0 ? d.color : bloomColors[(k + i) % bloomColors.length]} roughness={0.8} />
+              </mesh>
+            )
+          })}
+        </group>
+      ))}
+      <mesh position={[0, d.h - 0.35, 0]} castShadow>
+        <coneGeometry args={[rr, 0.9, 4, 1]} />
+        <meshStandardMaterial color={d.color} roughness={0.8} side={THREE.DoubleSide} />
+      </mesh>
+      {[1, 0.7, 0.4].map((f, k) => (
+        <Blooms key={k} y={d.h - 0.75 + k * 0.25} r={rr * f * 1.5} n={18 - k * 4} />
+      ))}
+      {[-1, 1].map((s) =>
+        Array.from({ length: fringe }, (_, k) => (
+          <mesh key={`${s}${k}`} position={[-d.w / 2 + ((k + 0.5) * d.w) / fringe, d.h - 1.05 - (k % 2) * 0.1, (s * d.d) / 2]}>
+            <sphereGeometry args={[0.14, 8, 6]} />
+            <meshStandardMaterial color={bloomColors[k % bloomColors.length]} roughness={0.8} />
+          </mesh>
+        )),
+      )}
+    </group>
+  )
+}
+
+function MandapGlass({ d }: { d: Decor }) {
+  const r = Math.min(d.w, d.d) * 0.03 + 0.07
+  const ph = d.h - 0.5
+  const lights: [number, number, number][] = []
+  const nx = Math.ceil(d.w / 0.3)
+  const nz = Math.ceil(d.d / 0.3)
+  for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) lights.push([-d.w / 2 + (i * d.w) / nx, d.h - 0.5, (s * d.d) / 2])
+  for (let i = 1; i < nz; i++) for (const s of [-1, 1]) lights.push([(s * d.w) / 2, d.h - 0.5, -d.d / 2 + (i * d.d) / nz])
+  const glass = <meshStandardMaterial color="#cfe6f2" transparent opacity={0.35} roughness={0.05} metalness={0.1} />
+  return (
+    <group>
+      <mesh position={[0, 0.15, 0]} receiveShadow castShadow>
+        <boxGeometry args={[d.w + 0.6, 0.3, d.d + 0.6]} />
+        <meshStandardMaterial color="#f5f5f5" roughness={0.3} />
+      </mesh>
+      {mandapCorners(d, r).map(([x, z], i) => (
+        <group key={i} position={[x, 0.3, z]}>
+          <mesh position={[0, ph / 2, 0]}>
+            <cylinderGeometry args={[r, r, ph, 16]} />
+            {glass}
+          </mesh>
+          {Array.from({ length: Math.round(ph / 0.35) }, (_, k) => (
+            <mesh key={k} position={[r * 1.1 * (k % 2 ? 1 : -1), 0.2 + k * 0.35, 0]}>
+              <sphereGeometry args={[0.03, 6, 4]} />
+              <meshBasicMaterial color="#ffd98a" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[0, d.h - 0.2, 0]}>
+        <boxGeometry args={[d.w, 0.08, d.d]} />
+        {glass}
+      </mesh>
+      <mesh position={[0, d.h - 0.5, 0]}>
+        <boxGeometry args={[d.w, 0.06, d.d]} />
+        <meshStandardMaterial color="#e9e9e9" metalness={0.6} roughness={0.2} transparent opacity={0.6} />
+      </mesh>
+      {lights.map((p, i) => (
+        <mesh key={i} position={p}>
+          <sphereGeometry args={[0.035, 6, 4]} />
+          <meshBasicMaterial color="#ffd98a" />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function MandapSouth({ d }: { d: Decor }) {
+  const r = Math.min(d.w, d.d) * 0.04 + 0.1
+  const ph = d.h - 1.1
+  const rr = Math.hypot(d.w, d.d) / 2
+  return (
+    <group>
+      <mesh position={[0, 0.15, 0]} receiveShadow castShadow>
+        <boxGeometry args={[d.w + 0.6, 0.3, d.d + 0.6]} />
+        <meshStandardMaterial color="#d9c9a8" roughness={0.7} />
+      </mesh>
+      {mandapCorners(d, r).map(([x, z], i) => (
+        <group key={i} position={[x, 0.3, z]}>
+          <mesh position={[0, ph / 2, 0]} castShadow>
+            <cylinderGeometry args={[r, r * 1.15, ph, 10]} />
+            <meshStandardMaterial color="#6b4423" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, ph, 0]}>
+            <boxGeometry args={[r * 2.6, 0.12, r * 2.6]} />
+            <meshStandardMaterial color="#4a2e17" roughness={0.7} />
+          </mesh>
+          {z > 0 && (
+            <mesh position={[0, ph / 2, r * 1.9]} castShadow>
+              <cylinderGeometry args={[r * 0.9, r, ph, 10]} />
+              <meshStandardMaterial color="#9fbf6a" roughness={0.8} />
+            </mesh>
+          )}
+          {z > 0 &&
+            [-1, 1].map((s) => (
+              <mesh key={s} position={[s * 0.25, ph + 0.05, r * 1.9]} rotation={[0.5, 0, s * 0.9]}>
+                <boxGeometry args={[0.1, 0.012, 0.7]} />
+                <meshStandardMaterial color="#3f7d2a" roughness={0.8} side={THREE.DoubleSide} />
+              </mesh>
+            ))}
+        </group>
+      ))}
+      <mesh position={[0, d.h - 0.9, 0]}>
+        <boxGeometry args={[d.w, 0.14, d.d]} />
+        <meshStandardMaterial color="#4a2e17" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, d.h - 0.45, 0]} rotation-y={Math.PI / 4} castShadow>
+        <coneGeometry args={[rr, 0.9, 4, 1]} />
+        <meshStandardMaterial color="#b5532f" roughness={0.9} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, d.h + 0.05, 0]}>
+        <sphereGeometry args={[0.08, 8, 6]} />
         <meshStandardMaterial color="#c9a14a" metalness={0.7} roughness={0.3} />
       </mesh>
     </group>
@@ -289,6 +470,409 @@ function Gate({ d }: { d: Decor }) {
         <torusGeometry args={[d.w / 2 - tw, 0.18, 6, 30, Math.PI]} />
         <meshStandardMaterial color="#f7c6d2" roughness={0.9} />
       </mesh>
+    </group>
+  )
+}
+
+// ---------------------------------------------------------------- rituals and catering
+
+function Havan({ d, show, motion }: { d: Decor; show: boolean; motion: boolean }) {
+  const f1 = useRef<THREE.Mesh>(null)
+  const f2 = useRef<THREE.Mesh>(null)
+  const live = show || motion
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    if (f1.current) f1.current.scale.set(1 + (live ? Math.sin(t * 9) * 0.1 : 0), 1 + (live ? Math.sin(t * 13) * 0.18 : 0), 1)
+    if (f2.current) f2.current.scale.set(1 + (live ? Math.sin(t * 11 + 1) * 0.12 : 0), 1 + (live ? Math.sin(t * 17 + 2) * 0.2 : 0), 1)
+  })
+  const bh = d.h * 0.85
+  return (
+    <group>
+      <mesh position={[0, bh / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[d.w, bh, d.d]} />
+        <meshStandardMaterial color="#9c4a32" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, bh, 0]}>
+        <boxGeometry args={[d.w * 1.06, d.h * 0.08, d.d * 1.06]} />
+        <meshStandardMaterial color={d.color} metalness={0.8} roughness={0.35} />
+      </mesh>
+      <mesh position={[0, bh + 0.01, 0]}>
+        <boxGeometry args={[d.w * 0.78, d.h * 0.1, d.d * 0.78]} />
+        <meshStandardMaterial color="#2a1d16" roughness={1} />
+      </mesh>
+      {[0.3, -0.3].map((s) => (
+        <mesh key={s} position={[0, bh + 0.05, s * d.d * 0.2]} rotation={[0, 0, Math.PI / 2 + s]}>
+          <cylinderGeometry args={[0.03, 0.035, d.w * 0.6, 6]} />
+          <meshStandardMaterial color="#5a3a22" roughness={0.9} />
+        </mesh>
+      ))}
+      <mesh ref={f1} position={[0, bh + d.h * 0.4, 0]}>
+        <coneGeometry args={[d.w * 0.2, d.h * 0.8, 8]} />
+        <meshStandardMaterial color="#ff7a1a" emissive="#ff5a00" emissiveIntensity={show ? 3 : 1.5} transparent opacity={0.9} />
+      </mesh>
+      <mesh ref={f2} position={[0, bh + d.h * 0.28, 0]}>
+        <coneGeometry args={[d.w * 0.12, d.h * 0.55, 8]} />
+        <meshStandardMaterial color="#ffd54a" emissive="#ffb300" emissiveIntensity={show ? 3 : 1.5} />
+      </mesh>
+    </group>
+  )
+}
+
+function Jhoola({ d }: { d: Decor }) {
+  const L = Math.hypot(d.d / 2, d.h)
+  const ang = Math.atan2(d.d / 2, d.h)
+  const sy = Math.min(0.6, d.h * 0.25)
+  const sw = d.w * 0.7
+  const sd = Math.min(0.5, d.d * 0.45)
+  const garland = Math.ceil(d.w / 0.18)
+  return (
+    <group>
+      {[-1, 1].map((sx) =>
+        [-1, 1].map((sz) => (
+          <mesh key={`${sx}${sz}`} position={[sx * (d.w / 2 - 0.05), d.h / 2, (sz * d.d) / 4]} rotation={[sz * ang, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.05, 0.06, L, 8]} />
+            <meshStandardMaterial color={d.color} metalness={0.4} roughness={0.5} />
+          </mesh>
+        )),
+      )}
+      <mesh position={[0, d.h, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.06, 0.06, d.w, 8]} />
+        <meshStandardMaterial color={d.color} metalness={0.4} roughness={0.5} />
+      </mesh>
+      {Array.from({ length: garland }, (_, i) => (
+        <mesh key={i} position={[-d.w / 2 + ((i + 0.5) * d.w) / garland, d.h - 0.12 - (i % 2) * 0.08, 0]}>
+          <sphereGeometry args={[0.09, 8, 6]} />
+          <meshStandardMaterial color={i % 3 === 0 ? '#ffffff' : '#f59e0b'} roughness={0.8} />
+        </mesh>
+      ))}
+      {[-1, 1].map((sx) =>
+        [-1, 1].map((sz) => (
+          <mesh key={`${sx}${sz}`} position={[sx * (sw / 2 - 0.03), (sy + d.h) / 2, sz * (sd / 2 - 0.03)]}>
+            <cylinderGeometry args={[0.012, 0.012, d.h - sy, 4]} />
+            <meshStandardMaterial color="#c9a14a" roughness={0.6} />
+          </mesh>
+        )),
+      )}
+      <mesh position={[0, sy, 0]} castShadow>
+        <boxGeometry args={[sw, 0.08, sd]} />
+        <meshStandardMaterial color="#7a1f2b" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, sy + 0.3, -sd / 2 + 0.04]} castShadow>
+        <boxGeometry args={[sw, 0.55, 0.08]} />
+        <meshStandardMaterial color="#7a1f2b" roughness={0.7} />
+      </mesh>
+      {Array.from({ length: 5 }, (_, i) => (
+        <mesh key={i} position={[-sw / 2 + 0.1 + (i * (sw - 0.2)) / 4, sy + 0.08, 0.05]}>
+          <sphereGeometry args={[0.09, 8, 6]} />
+          <meshStandardMaterial color={['#f59e0b', '#ffffff', '#e86f8f'][i % 3]} roughness={0.8} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function CoupleSofa({ d }: { d: Decor }) {
+  const sh = 0.42
+  const gold = <meshStandardMaterial color="#c9a14a" metalness={0.7} roughness={0.3} />
+  return (
+    <group>
+      <mesh position={[0, sh / 2 + 0.06, 0]} castShadow receiveShadow>
+        <boxGeometry args={[d.w, sh, d.d]} />
+        <meshStandardMaterial color={d.color} roughness={0.7} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * d.w * 0.25, sh + 0.14, d.d * 0.08]}>
+          <boxGeometry args={[d.w * 0.44, 0.16, d.d * 0.7]} />
+          <meshStandardMaterial color="#9b2c3a" roughness={0.8} />
+        </mesh>
+      ))}
+      <mesh position={[0, d.h * 0.5 + 0.1, -d.d / 2 + 0.1]} castShadow>
+        <boxGeometry args={[d.w, d.h - 0.2, 0.18]} />
+        <meshStandardMaterial color={d.color} roughness={0.7} />
+      </mesh>
+      <mesh position={[0, d.h * 0.5 + 0.1, -d.d / 2 + 0.2]}>
+        <boxGeometry args={[d.w * 0.82, d.h * 0.6, 0.04]} />
+        <meshStandardMaterial color="#5a1420" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, d.h - 0.1, -d.d / 2 + 0.1]} scale={[1, 0.6, 0.35]}>
+        <sphereGeometry args={[d.w * 0.2, 14, 10]} />
+        {gold}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[s * (d.w / 2 - 0.09), 0.6, 0]} castShadow>
+            <boxGeometry args={[0.18, 0.32, d.d]} />
+            <meshStandardMaterial color={d.color} roughness={0.7} />
+          </mesh>
+          <mesh position={[s * (d.w / 2 - 0.09), d.h - 0.25, -d.d / 2 + 0.1]}>
+            <sphereGeometry args={[0.09, 8, 6]} />
+            {gold}
+          </mesh>
+          {[-1, 1].map((f) => (
+            <mesh key={f} position={[s * (d.w / 2 - 0.09), 0.25, f * (d.d / 2 - 0.1)]}>
+              <boxGeometry args={[0.1, 0.1, 0.1]} />
+              {gold}
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[0, sh + 0.06, d.d / 2 - 0.01]}>
+        <boxGeometry args={[d.w, 0.05, 0.03]} />
+        {gold}
+      </mesh>
+    </group>
+  )
+}
+
+function Buffet({ d }: { d: Decor }) {
+  const th = d.h * 0.8
+  const n = d.w >= 2.6 ? 5 : Math.max(2, Math.floor(d.w / 0.6))
+  return (
+    <group>
+      <mesh position={[0, th / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[d.w, th, d.d]} />
+        <meshStandardMaterial color={d.color} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, th + 0.02, 0]}>
+        <boxGeometry args={[d.w + 0.05, 0.04, d.d + 0.05]} />
+        <meshStandardMaterial color="#c9a14a" metalness={0.6} roughness={0.4} />
+      </mesh>
+      {Array.from({ length: n }, (_, i) => {
+        const x = -d.w / 2 + ((i + 0.5) * d.w) / n
+        const w = Math.min(0.5, (d.w / n) * 0.8)
+        return (
+          <group key={i} position={[x, th + 0.04, -d.d * 0.12]}>
+            <mesh position={[0, 0.04, 0]}>
+              <boxGeometry args={[w, 0.08, d.d * 0.4]} />
+              <meshStandardMaterial color="#444" metalness={0.5} roughness={0.5} />
+            </mesh>
+            <mesh position={[0, 0.15, 0]} castShadow>
+              <boxGeometry args={[w, 0.14, d.d * 0.42]} />
+              <meshStandardMaterial color="#d8d8d8" metalness={0.9} roughness={0.25} />
+            </mesh>
+            <mesh position={[0, 0.22, 0]} scale={[1, 0.55, 1]}>
+              <sphereGeometry args={[Math.min(w, d.d * 0.42) / 2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+              <meshStandardMaterial color="#e6e6e6" metalness={0.9} roughness={0.2} />
+            </mesh>
+          </group>
+        )
+      })}
+      <mesh position={[0, th + 0.4, d.d * 0.32]}>
+        <boxGeometry args={[d.w * 0.96, 0.34, 0.015]} />
+        <meshStandardMaterial color="#cfe6f2" transparent opacity={0.3} roughness={0.05} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * d.w * 0.48, th + 0.25, d.d * 0.32]}>
+          <cylinderGeometry args={[0.012, 0.012, 0.5, 6]} />
+          <meshStandardMaterial color="#aaa" metalness={0.8} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function LiveCounter({ d }: { d: Decor }) {
+  const ch = Math.min(0.9, d.h * 0.4)
+  const rh = d.h - 0.5
+  const stripes = Math.max(4, Math.round(d.w / 0.3))
+  return (
+    <group>
+      <mesh position={[0, ch / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[d.w, ch, d.d]} />
+        <meshStandardMaterial color="#3a2a22" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, ch + 0.025, 0]}>
+        <boxGeometry args={[d.w + 0.06, 0.05, d.d + 0.06]} />
+        <meshStandardMaterial color="#d8d8d8" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh position={[-d.w * 0.22, ch + 0.08, 0]}>
+        <cylinderGeometry args={[Math.min(0.3, d.d * 0.3), Math.min(0.3, d.d * 0.3), 0.04, 20]} />
+        <meshStandardMaterial color="#1a1a1a" metalness={0.7} roughness={0.4} />
+      </mesh>
+      {[-1, 1].flatMap((sx) =>
+        [-1, 1].map((sz) => (
+          <mesh key={`${sx}${sz}`} position={[sx * (d.w / 2 - 0.04), (ch + rh) / 2, sz * (d.d / 2 - 0.04)]}>
+            <cylinderGeometry args={[0.035, 0.035, rh - ch, 8]} />
+            <meshStandardMaterial color="#555" metalness={0.8} roughness={0.3} />
+          </mesh>
+        )),
+      )}
+      {Array.from({ length: stripes }, (_, i) => (
+        <mesh key={i} position={[-d.w / 2 + ((i + 0.5) * d.w) / stripes, rh + 0.02, 0]} castShadow>
+          <boxGeometry args={[d.w / stripes, 0.06, d.d + 0.3]} />
+          <meshStandardMaterial color={i % 2 ? '#ffffff' : d.color} roughness={0.8} />
+        </mesh>
+      ))}
+      <mesh position={[0, d.h - 0.23, d.d / 2]} castShadow>
+        <boxGeometry args={[d.w, 0.44, 0.06]} />
+        <meshStandardMaterial color="#1f1f1f" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, d.h - 0.2, d.d / 2 + 0.035]}>
+        <boxGeometry args={[d.w * 0.7, 0.12, 0.01]} />
+        <meshStandardMaterial color="#ffd98a" emissive="#ffb300" emissiveIntensity={0.4} />
+      </mesh>
+      <mesh position={[0, d.h - 0.35, d.d / 2 + 0.035]}>
+        <boxGeometry args={[d.w * 0.45, 0.05, 0.01]} />
+        <meshStandardMaterial color="#ffffff" />
+      </mesh>
+    </group>
+  )
+}
+
+function FloorSeating({ d }: { d: Decor }) {
+  const n = Math.max(2, Math.floor(d.w / 0.75))
+  const cols = [d.color, '#c0392b', '#e8a317', '#7a1f2b']
+  return (
+    <group>
+      <mesh position={[0, 0.05, 0]} castShadow receiveShadow>
+        <boxGeometry args={[d.w, 0.1, d.d]} />
+        <meshStandardMaterial color="#6b4423" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.15, 0]} receiveShadow>
+        <boxGeometry args={[d.w - 0.1, 0.1, d.d - 0.1]} />
+        <meshStandardMaterial color="#f5f0e6" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.205, 0]}>
+        <boxGeometry args={[d.w - 0.5, 0.01, d.d - 0.5]} />
+        <meshStandardMaterial color={d.color} roughness={0.9} />
+      </mesh>
+      {Array.from({ length: n }, (_, i) => (
+        <mesh key={i} position={[-d.w / 2 + ((i + 0.5) * d.w) / n, 0.34, -d.d / 2 + 0.25]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.13, 0.13, (d.w / n) * 0.9, 12]} />
+          <meshStandardMaterial color={cols[i % cols.length]} roughness={0.85} />
+        </mesh>
+      ))}
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * d.w * 0.3, 0.3, d.d * 0.28]} rotation={[0, s * 0.3, 0]}>
+          <boxGeometry args={[0.4, 0.12, 0.4]} />
+          <meshStandardMaterial color={s > 0 ? '#e8a317' : '#c0392b'} roughness={0.85} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function MehendiStation({ d }: { d: Decor }) {
+  const wood = <meshStandardMaterial color="#6b4423" roughness={0.7} />
+  return (
+    <group>
+      <group position={[-d.w * 0.3, 0, d.d * 0.2]}>
+        <mesh position={[0, 0.3, 0]} castShadow>
+          <cylinderGeometry args={[0.2, 0.2, 0.06, 16]} />
+          <meshStandardMaterial color={d.color} roughness={0.8} />
+        </mesh>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} position={[Math.cos((i * Math.PI * 2) / 3) * 0.13, 0.14, Math.sin((i * Math.PI * 2) / 3) * 0.13]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.28, 6]} />
+            {wood}
+          </mesh>
+        ))}
+      </group>
+      <group position={[d.w * 0.05, 0, -d.d * 0.15]} rotation-y={-Math.PI / 2}>
+        <mesh position={[0, 0.45, 0]} castShadow>
+          <boxGeometry args={[0.5, 0.06, 0.5]} />
+          <meshStandardMaterial color="#7a1f2b" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.68, -0.22]} castShadow>
+          <boxGeometry args={[0.5, 0.45, 0.06]} />
+          <meshStandardMaterial color="#7a1f2b" roughness={0.8} />
+        </mesh>
+        {[-1, 1].flatMap((sx) =>
+          [-1, 1].map((sz) => (
+            <mesh key={`${sx}${sz}`} position={[sx * 0.21, 0.21, sz * 0.21]}>
+              <cylinderGeometry args={[0.025, 0.025, 0.42, 6]} />
+              {wood}
+            </mesh>
+          )),
+        )}
+      </group>
+      <group position={[d.w * 0.35, 0, d.d * 0.2]}>
+        <mesh position={[0, 0.5, 0]} castShadow>
+          <cylinderGeometry args={[0.22, 0.22, 0.04, 16]} />
+          <meshStandardMaterial color="#c9a14a" metalness={0.6} roughness={0.4} />
+        </mesh>
+        <mesh position={[0, 0.25, 0]}>
+          <cylinderGeometry args={[0.03, 0.12, 0.5, 8]} />
+          {wood}
+        </mesh>
+        {[-1, 0, 1].map((i) => (
+          <mesh key={i} position={[i * 0.08, 0.56, 0]} rotation={[0, 0, i * 0.4]}>
+            <coneGeometry args={[0.025, 0.12, 6]} />
+            <meshStandardMaterial color="#5a3a1a" />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+function Kalash({ d }: { d: Decor }) {
+  const r = d.w / 2
+  const brass = <meshStandardMaterial color={d.color} metalness={0.85} roughness={0.3} />
+  return (
+    <group>
+      <mesh position={[0, d.h * 0.28, 0]} scale={[1, 0.85, 1]} castShadow>
+        <sphereGeometry args={[r * 0.95, 16, 12]} />
+        {brass}
+      </mesh>
+      <mesh position={[0, d.h * 0.5, 0]}>
+        <cylinderGeometry args={[r * 0.5, r * 0.45, d.h * 0.12, 14]} />
+        {brass}
+      </mesh>
+      <mesh position={[0, d.h * 0.57, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[r * 0.55, r * 0.07, 6, 16]} />
+        {brass}
+      </mesh>
+      <mesh position={[0, d.h * 0.42, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[r * 0.6, r * 0.06, 6, 16]} />
+        <meshStandardMaterial color="#c0392b" roughness={0.8} />
+      </mesh>
+      {Array.from({ length: 7 }, (_, i) => {
+        const a = (i / 7) * Math.PI * 2
+        return (
+          <group key={i} position={[Math.cos(a) * r * 0.35, d.h * 0.58, Math.sin(a) * r * 0.35]} rotation={[0, -a, 0]}>
+            <mesh position={[r * 0.3, d.h * 0.1, 0]} rotation={[0, 0, -0.5]} scale={[1, 1, 0.35]}>
+              <coneGeometry args={[r * 0.28, d.h * 0.3, 6]} />
+              <meshStandardMaterial color="#3f7d2a" roughness={0.8} />
+            </mesh>
+          </group>
+        )
+      })}
+      <mesh position={[0, d.h * 0.72, 0]} scale={[1, 1.15, 1]}>
+        <sphereGeometry args={[r * 0.48, 12, 10]} />
+        <meshStandardMaterial color="#7a4a22" roughness={1} />
+      </mesh>
+    </group>
+  )
+}
+
+function BananaTree({ d }: { d: Decor }) {
+  const ph = Math.min(0.4, d.h * 0.12)
+  const top = d.h * 0.7
+  const lw = d.w * 0.28
+  return (
+    <group>
+      <mesh position={[0, ph / 2, 0]} castShadow>
+        <cylinderGeometry args={[d.w * 0.3, d.w * 0.22, ph, 14]} />
+        <meshStandardMaterial color="#b5532f" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, ph + (top - ph) / 2, 0]} castShadow>
+        <cylinderGeometry args={[d.w * 0.07, d.w * 0.11, top - ph, 10]} />
+        <meshStandardMaterial color="#9fbf6a" roughness={0.85} />
+      </mesh>
+      {Array.from({ length: 8 }, (_, i) => {
+        const L = d.h * (0.32 + (i % 3) * 0.04)
+        return (
+          <group key={i} position={[0, top, 0]} rotation-y={(i / 8) * Math.PI * 2}>
+            <group rotation-x={-0.55 + (i % 3) * 0.4}>
+              <mesh position={[0, 0, L / 2]} castShadow>
+                <boxGeometry args={[lw, 0.015, L]} />
+                <meshStandardMaterial color={i % 2 ? '#3f8a2b' : '#4f9a35'} roughness={0.8} side={THREE.DoubleSide} />
+              </mesh>
+            </group>
+          </group>
+        )
+      })}
     </group>
   )
 }

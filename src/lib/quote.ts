@@ -1,7 +1,5 @@
 import { hasOpening, setLedArea } from './setpieces'
 import { partArea } from './parts'
-import { jsPDF } from 'jspdf'
-import { autoTable } from 'jspdf-autotable'
 import type { Decor, DecorKind, Project, QuoteSettings } from '../types'
 import { equipmentList, type EquipRow } from './export/equipment'
 import { slug } from './export/files'
@@ -21,6 +19,15 @@ export const DECOR_INFO: Record<DecorKind, { name: string; category: 'Decor' | '
   centrepiece: { name: 'Centrepiece', category: 'Decor', weight: 3, watts: 0, rate: 800 },
   'photo-booth': { name: 'Photo booth', category: 'Decor', weight: 120, watts: 500, rate: 10000 },
   'entrance-gate': { name: 'Entrance gate', category: 'Decor', weight: 250, watts: 200, rate: 25000 },
+  havan: { name: 'Havan kund', category: 'Decor', weight: 25, watts: 0, rate: 1500 },
+  jhoola: { name: 'Jhoola (swing)', category: 'Decor', weight: 80, watts: 0, rate: 12000 },
+  'couple-sofa': { name: 'Couple sofa', category: 'Decor', weight: 60, watts: 0, rate: 8000 },
+  buffet: { name: 'Buffet counter', category: 'Decor', weight: 70, watts: 0, rate: 3500 },
+  'live-counter': { name: 'Live food counter', category: 'Decor', weight: 90, watts: 500, rate: 6000 },
+  'floor-seating': { name: 'Floor seating (gaddi)', category: 'Decor', weight: 40, watts: 0, rate: 4500 },
+  'mehendi-station': { name: 'Mehendi station', category: 'Decor', weight: 12, watts: 0, rate: 1800 },
+  kalash: { name: 'Kalash', category: 'Decor', weight: 4, watts: 0, rate: 400 },
+  'banana-tree': { name: 'Banana tree', category: 'Decor', weight: 30, watts: 0, rate: 1200 },
   'cold-pyro': { name: 'Cold pyro (spark machine)', category: 'Effects', weight: 8, watts: 600, rate: 3500 },
   smoke: { name: 'Smoke machine', category: 'Effects', weight: 10, watts: 1200, rate: 1500 },
   'co2-jet': { name: 'CO2 jet', category: 'Effects', weight: 15, watts: 100, rate: 4000 },
@@ -222,7 +229,9 @@ export function quoteCSV(p: Project) {
 // jsPDF's default fonts have no rupee glyph, so the PDF writes "Rs.".
 const money = (n: number) => `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-export function exportQuotePDF(p: Project) {
+/** Download the quotation as a PDF. The PDF library (about 400 KB) loads only when this runs. */
+export async function exportQuotePDF(p: Project) {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   const q = p.quote ?? defaultQuote()
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
   const W = doc.internal.pageSize.getWidth()

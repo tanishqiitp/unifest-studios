@@ -12,12 +12,13 @@ import type { Project, SetKind, SetPiece, Skin } from '../types'
 import { PlanCanvas, useView } from '../components/PlanCanvas'
 import { footprint, fromFootprint, outlinePoints, pieceFromSketch, planeSize, sketchIn, type CadView, type DrawTool } from '../lib/setpieces'
 import { applyTheme, buildKit, hasOpening, KITS, newPiece, SET_KINDS, setLedArea, setLine, SKINS, THEMES } from '../lib/setpieces'
-import { readImage } from './Decor'
+import { readImage } from '../lib/image'
 import { Check, Num, Section, Sel, Stat, Txt } from '../components/ui'
 import { fmt } from '../lib/calc'
 // The 3D pane (three.js) loads only when a 3D view is opened, keeping the first page load light.
 const SetCad3D = lazy(() => retryImport(() => import('./SetCad3D')).then((m) => ({ default: m.SetCad3D })))
-import { AlignBar, SnapGuides, useGuides } from '../components/Align'
+import { AlignBar, useGuides } from '../components/Align'
+import { SnapGuides } from '../components/SnapGuides'
 import { snapRect } from '../lib/snap'
 
 // Flat front-view colours for each skin (the 3D view shows the real materials).

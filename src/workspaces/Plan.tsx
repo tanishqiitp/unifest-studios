@@ -95,7 +95,7 @@ function QuoteTab({ project }: { project: Project }) {
               <button className="btn" onClick={() => download(`${project.name.replace(/\s+/g, '-')}-quote.csv`, quoteCSV(project), 'text/csv')}>
                 <Download size={13} /> CSV
               </button>
-              <button className="btn btn-primary" onClick={() => (exportQuotePDF(project), notify('Quotation PDF downloaded'))}>
+              <button className="btn btn-primary" onClick={() => exportQuotePDF(project).then(() => notify('Quotation PDF downloaded'), () => notify('Could not make the PDF. Check the connection and try again.'))}>
                 <FileText size={13} /> Quotation PDF
               </button>
             </div>
