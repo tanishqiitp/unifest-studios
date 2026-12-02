@@ -21,7 +21,16 @@ export function OnlineTab({ w, up }: { w: Wedding; up: Up }) {
   const user = useAuth((s) => s.user)
   const { notify } = useStore.getState()
   const [busy, setBusy] = useState<string | null>(null)
-  const [withBudget, setWithBudget] = useState(false)
+  // Remembered per wedding, so updating the portal doesn't quietly drop a budget shown before.
+  const [withBudget, setWithBudgetState] = useState(() => localStorage.getItem(`unifest:wportal-budget:${w.id}`) === '1')
+  const setWithBudget = (v: boolean) => {
+    setWithBudgetState(v)
+    try {
+      localStorage.setItem(`unifest:wportal-budget:${w.id}`, v ? '1' : '0')
+    } catch {
+      /* private mode */
+    }
+  }
   const [portalCode, setPortalCode] = useState<string | null>(() => localStorage.getItem(`unifest:wportal:${w.id}`))
   const run = async (what: string, f: () => Promise<void>) => {
     setBusy(what)
@@ -52,7 +61,7 @@ export function OnlineTab({ w, up }: { w: Wedding; up: Up }) {
       const replies = await fetchRsvps(w.shareCode)
       let res = { updated: 0, added: 0 }
       up((x) => void (res = applyRsvps(x, replies)))
-      notify(replies.length ? `${replies.length} replies: ${res.updated} guests updated, ${res.added} new` : 'No replies yet')
+      notify(res.updated + res.added ? `${res.updated} guests updated, ${res.added} new (marked “check” in Guests & RSVP)` : 'No new replies since the last time')
     })
   const getApprovals = () =>
     run('approvals', async () => {
@@ -220,7 +229,7 @@ function Site({ code, s }: { code: string; s: WeddingSite }) {
 }
 
 function RsvpForm({ code, s, ink }: { code: string; s: WeddingSite; ink: string }) {
-  const [f, setF] = useState({ name: '', phone: '', pax: 1, meal: 'veg' as WMeal, message: '' })
+  const [f, setF] = useState({ name: '', phone: '', pax: '1', meal: 'veg' as WMeal, message: '' })
   const [answers, setAnswers] = useState<Record<string, Rsvp>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
   const [err, setErr] = useState('')
@@ -243,7 +252,7 @@ function RsvpForm({ code, s, ink }: { code: string; s: WeddingSite; ink: string 
         if (!f.name.trim()) return setErr('Please enter your name')
         if (!Object.keys(answers).length) return setErr('Please answer for at least one function')
         setState('sending')
-        submitRsvp(code, { ...f, answers }).then(
+        submitRsvp(code, { ...f, pax: Math.max(1, Math.min(30, Math.round(+f.pax) || 1)), answers }).then(
           () => setState('done'),
           (x) => (setErr((x as Error).message), setState('idle')),
         )
@@ -251,12 +260,18 @@ function RsvpForm({ code, s, ink }: { code: string; s: WeddingSite; ink: string 
     >
       <div className="font-display text-xl font-semibold text-center">RSVP</div>
       {s.invite.rsvpBy && <div className="text-xs text-center opacity-80">Kindly reply by {day(s.invite.rsvpBy)}</div>}
-      <input className={field} placeholder="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" />
-      <input className={field} placeholder="Phone (WhatsApp)" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" />
+      <label className="block text-xs">
+        Your name
+        <input className={`${field} mt-1`} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" />
+      </label>
+      <label className="block text-xs">
+        Phone (WhatsApp)
+        <input className={`${field} mt-1`} inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" />
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs">
           People coming
-          <input type="number" min={1} max={30} className={`${field} mt-1`} value={f.pax} onChange={(e) => setF({ ...f, pax: Math.max(1, Math.min(30, +e.target.value || 1)) })} />
+          <input inputMode="numeric" className={`${field} mt-1`} value={f.pax} onChange={(e) => setF({ ...f, pax: e.target.value.replace(/\D/g, '').slice(0, 2) })} />
         </label>
         <label className="text-xs">
           Food
@@ -269,11 +284,11 @@ function RsvpForm({ code, s, ink }: { code: string; s: WeddingSite; ink: string 
       </div>
       <div className="space-y-1.5">
         {s.functions.map((fn) => (
-          <div key={fn.id} className="flex items-center justify-between gap-2 text-sm">
+          <div key={fn.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm" role="group" aria-label={`${fn.name}: are you coming?`}>
             <span>{fn.name}</span>
             <span className="flex gap-1">
               {(['yes', 'maybe', 'no'] as const).map((a) => (
-                <button key={a} type="button" className="h-8 px-3 rounded-full text-xs border" style={answers[fn.id] === a ? { background: ink, color: '#000', borderColor: ink } : { borderColor: `${ink}80` }} onClick={() => setAnswers({ ...answers, [fn.id]: a })}>
+                <button key={a} type="button" aria-pressed={answers[fn.id] === a} className="h-8 px-3 rounded-full text-xs border" style={answers[fn.id] === a ? { background: ink, color: '#000', borderColor: ink } : { borderColor: `${ink}80` }} onClick={() => setAnswers({ ...answers, [fn.id]: a })}>
                   {a === 'yes' ? 'Coming' : a === 'maybe' ? 'Maybe' : 'Can’t come'}
                 </button>
               ))}
@@ -281,7 +296,10 @@ function RsvpForm({ code, s, ink }: { code: string; s: WeddingSite; ink: string 
           </div>
         ))}
       </div>
-      <textarea className={`${field} h-20 py-2`} placeholder="A message for the couple (optional)" value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
+      <label className="block text-xs">
+        A message for the couple (optional)
+        <textarea className={`${field} h-20 py-2 mt-1`} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
+      </label>
       {err && <div className="text-sm font-medium" style={{ color: '#ffd1d1' }}>{err}</div>}
       <button className="w-full h-11 rounded-xl font-semibold text-sm flex items-center justify-center gap-2" style={{ background: ink, color: '#000' }} disabled={state === 'sending'}>
         {state === 'sending' ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send reply
@@ -395,8 +413,10 @@ function Approve({ code, f }: { code: string; f: PortalFunction }) {
   const [text, setText] = useState('')
   const [who, setWho] = useState(() => localStorage.getItem('unifest:portal-name') ?? '')
   const [state, setState] = useState<'idle' | 'sending' | 'approved' | 'changes'>('idle')
+  const [err, setErr] = useState('')
   const send = (status: 'approved' | 'changes') => {
     setState('sending')
+    setErr('')
     try {
       localStorage.setItem('unifest:portal-name', who)
     } catch {
@@ -404,7 +424,7 @@ function Approve({ code, f }: { code: string; f: PortalFunction }) {
     }
     addFeedback(code, { kind: 'approval', status, author: who, body: `[${f.id}] ${f.name}: ${text || (status === 'approved' ? 'Approved' : 'Please change this')}` }).then(
       () => setState(status),
-      () => setState('idle'),
+      (e) => (setErr((e as Error).message || 'Could not send. Check the connection and try again.'), setState('idle')),
     )
   }
   if (state === 'approved' || state === 'changes') return <div className={`text-xs ${state === 'approved' ? 'text-emerald-300' : 'text-amber-300'}`}>{state === 'approved' ? 'You approved this design. Thank you!' : 'Sent to your planner.'}</div>
@@ -412,6 +432,11 @@ function Approve({ code, f }: { code: string; f: PortalFunction }) {
     <div className="space-y-1.5">
       <input className="field w-full h-8 text-xs" placeholder="Your name" value={who} onChange={(e) => setWho(e.target.value)} />
       <textarea className="field w-full h-14 py-1.5 text-xs" placeholder="Anything to change? (optional)" value={text} onChange={(e) => setText(e.target.value)} />
+      {err && (
+        <div className="text-[11px] text-red-300" role="alert">
+          {err}
+        </div>
+      )}
       <div className="flex gap-1.5">
         <button className="btn flex-1 justify-center h-8 text-xs" disabled={state === 'sending'} onClick={() => send('approved')}>
           Approve

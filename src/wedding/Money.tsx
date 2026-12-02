@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { CheckCircle2, Circle, Mail, MessageCircle, Phone, Plus, Trash2 } from 'lucide-react'
 import { budgetTotals, CATEGORIES, inr, newLine, newPayment, newVendor, type BudgetLine, type Category, type Payment, type Vendor, type Wedding } from '../lib/wedding'
 import { fmtDate, type Up } from './WeddingPlanner'
+import { NumberField } from './fields'
 
 const today = () => new Date().toLocaleDateString('en-CA')
-const money = (v: string) => Math.max(0, Math.round(+v.replace(/[^\d.]/g, '') || 0))
 
 export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
   const [fn, setFn] = useState('all-lines')
@@ -15,7 +15,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
   const setLine = (id: string, patch: Partial<BudgetLine>) => up((x) => Object.assign(x.budget.lines.find((l) => l.id === id)!, patch))
   const setPay = (id: string, patch: Partial<Payment>) => up((x) => Object.assign(x.payments.find((p) => p.id === id)!, patch))
   const total = w.budget.total
-  const spent = t.actual || t.estimate
+  const spent = t.spend
   const pct = total ? Math.min(100, (spent / total) * 100) : 0
   const fnName = (id: string) => (id === 'all' ? 'Whole wedding' : w.functions.find((f) => f.id === id)?.name ?? '—')
   return (
@@ -24,7 +24,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
         <div className="rounded-xl border border-line p-4 space-y-3">
           <label className="block">
             <span className="label">Total budget</span>
-            <input className="field w-full h-10 text-lg font-semibold mt-1" inputMode="numeric" value={total ? total.toLocaleString('en-IN') : ''} placeholder="₹ e.g. 50,00,000" onChange={(e) => up((x) => void (x.budget.total = money(e.target.value)))} />
+            <NumberField money label="Total budget" className="w-full h-10 text-lg font-semibold mt-1" value={total} placeholder="₹ e.g. 50,00,000" onChange={(v) => up((x) => void (x.budget.total = v))} />
           </label>
           <div className="h-2 rounded-full bg-lift overflow-hidden">
             <div className={`h-full ${spent > total && total ? 'bg-red-400' : 'bg-white'}`} style={{ width: `${pct}%` }} />
@@ -33,7 +33,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
             <Kv k="Estimated" v={inr(t.estimate)} />
             <Kv k="Actual" v={inr(t.actual)} />
             <Kv k="Paid" v={inr(t.paid)} />
-            <Kv k="Still to pay" v={inr(Math.max(0, (t.actual || t.estimate) - t.paid))} />
+            <Kv k="Still to pay" v={inr(t.due)} />
           </div>
           {total > 0 && <div className={`text-[11px] ${spent > total ? 'text-red-300' : 'text-mute'}`}>{spent > total ? `${inr(spent - total)} over budget` : `${inr(total - spent)} left in the budget`}</div>}
         </div>
@@ -42,8 +42,8 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
           {t.byCategory.length === 0 && <div className="text-xs text-mute">Add budget lines below. Each function’s design quotation is added automatically once its layout exists.</div>}
           <div className="space-y-1.5">
             {t.byCategory.map((c) => {
-              const v = c.actual || c.estimate
-              const max = Math.max(...t.byCategory.map((r) => r.actual || r.estimate), 1)
+              const v = c.spend
+              const max = Math.max(...t.byCategory.map((r) => r.spend), 1)
               return (
                 <div key={c.category} className="grid grid-cols-[120px_1fr_90px] items-center gap-2 text-xs">
                   <span className="truncate">{c.category}</span>
@@ -61,7 +61,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
       <section>
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <h2 className="font-display text-base font-semibold">Budget lines</h2>
-          <select className="field h-8 ml-auto" value={fn} onChange={(e) => setFn(e.target.value)} aria-label="Show lines for">
+          <select className="field h-8 w-auto pr-6 ml-auto" value={fn} onChange={(e) => setFn(e.target.value)} aria-label="Show lines for">
             <option value="all-lines">All functions</option>
             <option value="all">Whole wedding</option>
             {w.functions.map((f) => (
@@ -94,7 +94,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
                     {l.auto ? <span className="px-2 text-dim">{l.item}</span> : <input className="field h-7 w-full min-w-[160px]" value={l.item} placeholder="What for" onChange={(e) => setLine(l.id, { item: e.target.value })} aria-label="Item" />}
                   </td>
                   <td className="p-1">
-                    <select className="field h-7 px-1" value={l.fnId} disabled={!!l.auto} onChange={(e) => setLine(l.id, { fnId: e.target.value })} aria-label="Function">
+                    <select className="field h-7 w-32 px-1" value={l.fnId} disabled={!!l.auto} onChange={(e) => setLine(l.id, { fnId: e.target.value })} aria-label="Function">
                       <option value="all">Whole wedding</option>
                       {w.functions.map((f) => (
                         <option key={f.id} value={f.id}>
@@ -104,14 +104,14 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
                     </select>
                   </td>
                   <td className="p-1">
-                    <select className="field h-7 px-1" value={l.category} onChange={(e) => setLine(l.id, { category: e.target.value as Category })} aria-label="Category">
+                    <select className="field h-7 w-36 px-1" value={l.category} onChange={(e) => setLine(l.id, { category: e.target.value as Category })} aria-label="Category">
                       {CATEGORIES.map((c) => (
                         <option key={c}>{c}</option>
                       ))}
                     </select>
                   </td>
                   <td className="p-1">
-                    <select className="field h-7 px-1 max-w-[140px]" value={l.vendorId ?? ''} onChange={(e) => setLine(l.id, { vendorId: e.target.value || undefined })} aria-label="Vendor">
+                    <select className="field h-7 w-32 px-1" value={l.vendorId ?? ''} onChange={(e) => setLine(l.id, { vendorId: e.target.value || undefined })} aria-label="Vendor">
                       <option value="">—</option>
                       {w.vendors.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -121,10 +121,10 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
                     </select>
                   </td>
                   <td className="p-1 text-right">
-                    {l.auto ? <span className="mono px-2" title="From the design quotation; changes when the design changes">{inr(l.estimate)}</span> : <input className="field h-7 w-28 text-right" inputMode="numeric" value={l.estimate ? l.estimate.toLocaleString('en-IN') : ''} onChange={(e) => setLine(l.id, { estimate: money(e.target.value) })} aria-label="Estimate" />}
+                    {l.auto ? <span className="mono px-2" title="From the design quotation; changes when the design changes">{inr(l.estimate)}</span> : <NumberField money label={`Estimate for ${l.item || "this line"}`} className="h-7 w-28 text-right" value={l.estimate} onChange={(estimate) => setLine(l.id, { estimate })} />}
                   </td>
                   <td className="p-1 text-right">
-                    <input className="field h-7 w-28 text-right" inputMode="numeric" value={l.actual ? l.actual.toLocaleString('en-IN') : ''} onChange={(e) => setLine(l.id, { actual: money(e.target.value) })} aria-label="Actual" />
+                    <NumberField money label={`Actual cost of ${l.item || "this line"}`} className="h-7 w-28 text-right" value={l.actual} onChange={(actual) => setLine(l.id, { actual })} />
                   </td>
                   <td className="p-1">
                     <button className="btn btn-icon h-7 w-7" title="Remove line" onClick={() => up((x) => void (x.budget.lines = x.budget.lines.filter((y) => y.id !== l.id)))}>
@@ -164,7 +164,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
                     {p.paid ? <CheckCircle2 size={15} className="text-emerald-400" /> : <Circle size={15} />}
                   </button>
                   <input className="field h-8 flex-1 min-w-[140px]" value={p.label} placeholder="e.g. Decorator advance (30%)" onChange={(e) => setPay(p.id, { label: e.target.value })} aria-label="Payment" />
-                  <select className="field h-8 max-w-[150px]" value={p.vendorId ?? ''} onChange={(e) => setPay(p.id, { vendorId: e.target.value || undefined })} aria-label="Vendor">
+                  <select className="field h-8 w-36" value={p.vendorId ?? ''} onChange={(e) => setPay(p.id, { vendorId: e.target.value || undefined })} aria-label="Vendor">
                     <option value="">No vendor</option>
                     {w.vendors.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -173,7 +173,7 @@ export function BudgetTab({ w, up }: { w: Wedding; up: Up }) {
                     ))}
                   </select>
                   <input type="date" className="field h-8" value={p.due} onChange={(e) => setPay(p.id, { due: e.target.value })} aria-label="Due date" />
-                  <input className="field h-8 w-28 text-right" inputMode="numeric" value={p.amount ? p.amount.toLocaleString('en-IN') : ''} placeholder="₹" onChange={(e) => setPay(p.id, { amount: money(e.target.value) })} aria-label="Amount" />
+                  <NumberField money label={`Amount for ${p.label || "this payment"}`} className="h-8 w-28 text-right" value={p.amount} placeholder="₹" onChange={(amount) => setPay(p.id, { amount })} />
                   <span className={`text-[10px] w-24 ${overdue ? 'text-red-300' : 'text-mute'}`}>{p.paid ? `Paid ${p.paidOn ? fmtDate(p.paidOn) : ''}` : overdue ? 'Overdue' : p.due ? `Due ${fmtDate(p.due)}` : ''}</span>
                   <button className="btn btn-icon h-8 w-8" title="Remove" onClick={() => up((x) => void (x.payments = x.payments.filter((y) => y.id !== p.id)))}>
                     <Trash2 size={12} />
@@ -209,7 +209,7 @@ export function VendorsTab({ w, up }: { w: Wedding; up: Up }) {
         <span className="text-[11px] text-mute">
           {w.vendors.length} vendors · {w.vendors.filter((v) => v.contract === 'signed').length} contracts signed · quotes {inr(w.vendors.reduce((a, v) => a + v.quote, 0))}
         </span>
-        <select className="field h-8 ml-auto" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Category">
+        <select className="field h-8 w-auto pr-6 ml-auto" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Category">
           <option value="all">All categories</option>
           {CATEGORIES.map((c) => (
             <option key={c}>{c}</option>
@@ -227,7 +227,7 @@ export function VendorsTab({ w, up }: { w: Wedding; up: Up }) {
             <div key={v.id} className="rounded-xl border border-line p-3 space-y-2">
               <div className="flex gap-2">
                 <input className="field h-8 flex-1 font-medium" value={v.name} placeholder="Vendor name" onChange={(e) => set(v.id, { name: e.target.value })} aria-label="Vendor name" />
-                <select className="field h-8" value={v.category} onChange={(e) => set(v.id, { category: e.target.value as Category })} aria-label="Category">
+                <select className="field h-8 w-36" value={v.category} onChange={(e) => set(v.id, { category: e.target.value as Category })} aria-label="Category">
                   {CATEGORIES.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
@@ -237,7 +237,7 @@ export function VendorsTab({ w, up }: { w: Wedding; up: Up }) {
                 <input className="field h-8" value={v.contact} placeholder="Contact person" onChange={(e) => set(v.id, { contact: e.target.value })} aria-label="Contact person" />
                 <input className="field h-8" value={v.phone} placeholder="Phone" inputMode="tel" onChange={(e) => set(v.id, { phone: e.target.value })} aria-label="Phone" />
                 <input className="field h-8" value={v.email} placeholder="Email" inputMode="email" onChange={(e) => set(v.id, { email: e.target.value })} aria-label="Email" />
-                <input className="field h-8 text-right" inputMode="numeric" value={v.quote ? v.quote.toLocaleString('en-IN') : ''} placeholder="Quote ₹" onChange={(e) => set(v.id, { quote: money(e.target.value) })} aria-label="Quote" />
+                <NumberField money label={`Quote from ${v.name || "this vendor"}`} className="h-8 text-right" value={v.quote} placeholder="Quote ₹" onChange={(quote) => set(v.id, { quote })} />
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="label">Contract</span>
@@ -287,7 +287,14 @@ export function VendorsTab({ w, up }: { w: Wedding; up: Up }) {
                 >
                   <Plus size={12} /> {inBudget ? 'In budget' : 'Add quote to budget'}
                 </button>
-                <button className="btn btn-icon h-7 w-7 ml-auto" title="Remove vendor" onClick={() => confirm(`Remove ${v.name || 'this vendor'}?`) && up((x) => void (x.vendors = x.vendors.filter((y) => y.id !== v.id)))}>
+                <button className="btn btn-icon h-7 w-7 ml-auto" title="Remove vendor" onClick={() =>
+                    confirm(`Remove ${v.name || 'this vendor'}? Their budget lines and payments stay, without the vendor.`) &&
+                    up((x) => {
+                      x.vendors = x.vendors.filter((y) => y.id !== v.id)
+                      for (const l of x.budget.lines) if (l.vendorId === v.id) l.vendorId = undefined
+                      for (const p of x.payments) if (p.vendorId === v.id) p.vendorId = undefined
+                    })
+                  }>
                   <Trash2 size={12} />
                 </button>
               </div>

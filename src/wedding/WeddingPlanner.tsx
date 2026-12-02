@@ -1,7 +1,7 @@
 // The Wedding Planner page: one wedding with all its functions over the days, the shared guest list, budget,
 // vendors, checklists, mood board, invitation and the couple's online pages. A function's layout opens in the
 // studio like any design, with a link back here.
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Box, CalendarDays, ChefHat, Clapperboard, Heart, IndianRupee, ListChecks, Mail, Palette, Plus, RefreshCw, Store, Trash2, Users, Wand2, Globe } from 'lucide-react'
 import { useStore } from '../store'
 import { readProject, writeProject } from '../lib/library'
@@ -12,6 +12,7 @@ import { FUNCTION_INFO, FUNCTION_ORDER, MANDAP_STYLES } from '../lib/weddingData
 import { functionProject } from '../lib/weddingLayouts'
 import { budgetTotals, catering, deleteWedding, duePayments, guestsFor, headcount, inr, newFunction, newWedding, readWedding, saveWedding, syncQuoteLine, type FnKind, type Wedding, type WFunction } from '../lib/wedding'
 import { designTotal } from '../lib/weddingCloud'
+import { NumberField } from './fields'
 import { GuestsTab } from './Guests'
 import { BudgetTab, VendorsTab } from './Money'
 import { ChecklistsTab, InviteTab, MoodTab } from './Extras'
@@ -44,15 +45,37 @@ export function WeddingPlanner({ id }: { id: string }) {
 function Planner({ id }: { id: string }) {
   const [w, setW] = useState<Wedding | null>(() => readWedding(id))
   const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem(`unifest:wtab:${id}`) as Tab) || 'plan')
-  const { setUI, notify } = useStore.getState()
+  const { setUI } = useStore.getState()
   const up: Up = (fn) =>
     setW((prev) => {
       if (!prev) return prev
       const next = structuredClone(prev)
       fn(next)
-      if (!saveWedding(next)) notify('Could not save: this browser’s storage is full')
       return next
     })
+  // Saved a moment after the last change (typing doesn't save on every key), and straight away on leaving.
+  const [saveFailed, setSaveFailed] = useState(false)
+  const pending = useRef<Wedding | null>(null)
+  useEffect(() => {
+    if (!w) return
+    pending.current = w
+    const t = setTimeout(() => {
+      pending.current = null
+      setSaveFailed(!saveWedding(w))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [w])
+  useEffect(
+    () => () => {
+      const last = pending.current
+      if (!last) return
+      // Opening a layout saves its link straight to storage as this page closes: keep those links.
+      const stored = readWedding(last.id)
+      for (const f of last.functions) f.projectId ||= stored?.functions.find((x) => x.id === f.id)?.projectId
+      saveWedding(last)
+    },
+    [],
+  )
   useEffect(() => {
     try {
       sessionStorage.setItem(`unifest:wtab:${id}`, tab)
@@ -81,7 +104,11 @@ function Planner({ id }: { id: string }) {
 
   const dates = w.functions.map((f) => f.date).filter(Boolean).sort()
   const first = dates[0]
-  const days = first ? Math.ceil((new Date(`${first}T00:00:00`).getTime() - new Date(`${today()}T00:00:00`).getTime()) / 86400000) : null
+  const last = dates[dates.length - 1]
+  const dayDiff = (iso: string) => Math.ceil((new Date(`${iso}T00:00:00`).getTime() - new Date(`${today()}T00:00:00`).getTime()) / 86400000)
+  // Counting down to the first function; "Done" only once the last one is over.
+  const days = first ? dayDiff(first) : null
+  const over = last ? dayDiff(last) < 0 : false
 
   return (
     <div className="h-full flex flex-col">
@@ -99,14 +126,14 @@ function Planner({ id }: { id: string }) {
           <div className="ml-auto flex items-center gap-2">
             {days !== null && (
               <div className="rounded-full border border-line px-3 h-7 hidden sm:flex items-center text-[11px] whitespace-nowrap">
-                {days > 0 ? `${days} days to go` : days === 0 ? 'Today!' : 'Done'}
+                {over ? 'Done' : days! > 0 ? `${days} days to go` : 'Wedding days!'}
               </div>
             )}
             <button
               className="btn btn-icon"
               title="Delete this wedding"
               onClick={() => {
-                if (!confirm(`Delete “${w.name}” and its plan from this browser? Function layouts stay in your projects.`)) return
+                if (!confirm(`Delete “${w.name}” and its plan from this browser? Function layouts stay in your projects.${w.shareCode ? ' The wedding website stays online until you delete it from your account.' : ''}`)) return
                 deleteWedding(w.id)
                 setUI({ wedding: null, home: true })
               }}
@@ -123,6 +150,11 @@ function Planner({ id }: { id: string }) {
           ))}
         </nav>
       </header>
+      {saveFailed && (
+        <div role="alert" className="shrink-0 bg-red-500/15 border-b border-red-500/40 text-red-200 text-xs px-4 py-2">
+          Not saved: this browser’s storage is full. Remove some mood-board photos or old projects, then make any change to save again.
+        </div>
+      )}
       <main className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-6xl mx-auto p-3 sm:p-6">
           {tab === 'plan' && <PlanTab w={w} up={up} />}
@@ -154,7 +186,9 @@ export function openFunction(w: Wedding, fn: WFunction, up: Up, workspace: 'grou
     const pid = p.id
     up((y) => void (y.functions.find((f) => f.id === fn.id)!.projectId = pid))
   }
-  p.guests = guestsFor(w, fn, p.guests)
+  // The wedding's guests, plus any added by hand in this layout's seating (kept with their tables).
+  const wid = new Set(w.guests.map((g) => g.id))
+  p.guests = [...guestsFor(w, fn, p.guests), ...p.guests.filter((g) => !wid.has(g.id.replace(/-\d+$/, '')))]
   writeProject(p)
   setProject(p)
   useStore.temporal.getState().clear()
@@ -168,7 +202,8 @@ function PlanTab({ w, up }: { w: Wedding; up: Up }) {
   const [adding, setAdding] = useState<FnKind>('other')
   const byDay = useMemo(() => {
     const m = new Map<string, WFunction[]>()
-    for (const f of [...w.functions].sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))) m.set(f.date, [...(m.get(f.date) ?? []), f])
+    // Undated functions go last, so the real days are numbered from Day 1.
+    for (const f of [...w.functions].sort((a, b) => `${a.date || '9999'}${a.start}`.localeCompare(`${b.date || '9999'}${b.start}`))) m.set(f.date, [...(m.get(f.date) ?? []), f])
     return [...m.entries()]
   }, [w.functions])
   const guests = w.guests.reduce((a, g) => a + Math.max(1, g.pax), 0)
@@ -181,7 +216,7 @@ function PlanTab({ w, up }: { w: Wedding; up: Up }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Tile label="Functions" value={w.functions.length} sub={`${byDay.length} day${byDay.length === 1 ? '' : 's'}`} />
         <Tile label="Guests" value={guests} sub={`${confirmed} confirmed`} />
-        <Tile label="Budget" value={inr(b.actual || b.estimate)} sub={b.estimate ? `${inr(b.paid)} paid of ${inr(b.actual || b.estimate)}` : 'Not set yet'} />
+        <Tile label="Budget" value={inr(b.spend)} sub={b.spend ? `${inr(b.paid)} paid of ${inr(b.spend)}` : 'Not set yet'} />
         <Tile label="Checklists" value={`${tasks.filter((t) => t.done).length}/${tasks.length}`} sub="tasks done" />
       </div>
       {due.length > 0 && (
@@ -214,14 +249,21 @@ function PlanTab({ w, up }: { w: Wedding; up: Up }) {
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-line p-3">
         <span className="text-xs text-mute">Add a function:</span>
-        <select className="field h-8" value={adding} onChange={(e) => setAdding(e.target.value as FnKind)} aria-label="Function to add">
+        <select className="field h-8 w-auto pr-6" value={adding} onChange={(e) => setAdding(e.target.value as FnKind)} aria-label="Function to add">
           {FUNCTION_ORDER.map((k) => (
             <option key={k} value={k}>
               {FUNCTION_INFO[k].name}
             </option>
           ))}
         </select>
-        <button className="btn" onClick={() => up((x) => void x.functions.push(newFunction(adding, x.functions.find((f) => f.kind === 'pheras')?.date || today(), Math.max(100, x.guests.reduce((a, g) => a + g.pax, 0)))))}>
+        <button className="btn" onClick={() =>
+            up((x) => {
+              const f = newFunction(adding, x.functions.find((y) => y.kind === 'pheras')?.date || today(), Math.max(100, x.guests.reduce((a, g) => a + g.pax, 0)))
+              x.functions.push(f)
+              // Everyone already on the list is invited to it; untick per guest in Guests & RSVP.
+              for (const g of x.guests) g.invited.push(f.id)
+            })
+          }>
           <Plus size={13} /> Add
         </button>
       </div>
@@ -246,7 +288,8 @@ function FunctionCard({ w, fn, up }: { w: Wedding; fn: WFunction; up: Up }) {
   const set = (patch: Partial<WFunction>) => up((x) => Object.assign(x.functions.find((f) => f.id === fn.id)!, patch))
   const theme = themeById(fn.theme)
   const [edit, setEdit] = useState(false)
-  const total = designTotal(fn.projectId)
+  // Reading a layout parses it from storage: once per card, not on every key press elsewhere on the page.
+  const total = useMemo(() => designTotal(fn.projectId), [fn.projectId])
   return (
     <div className="rounded-xl border border-line overflow-hidden flex">
       <div className="w-1.5 shrink-0" style={{ background: info.colour }} />
@@ -353,7 +396,7 @@ function EditFunction({ fn, up, onClose }: { fn: WFunction; up: Up; onClose: () 
           <input className="field w-full" placeholder="e.g. Rambagh Palace lawns" value={fn.venue} onChange={(e) => set({ venue: e.target.value })} />
         </Field>
         <Field label="Guests expected (before RSVPs)">
-          <input type="number" min={0} className="field w-full" value={fn.expected} onChange={(e) => set({ expected: Math.max(0, +e.target.value || 0) })} />
+          <NumberField label="Guests expected" className="w-full" value={fn.expected} onChange={(expected) => set({ expected })} />
         </Field>
         <Field label="Theme">
           <select className="field w-full" value={fn.theme} onChange={(e) => set({ theme: e.target.value })}>
@@ -380,6 +423,8 @@ function EditFunction({ fn, up, onClose }: { fn: WFunction; up: Up; onClose: () 
             up((x) => {
               x.functions = x.functions.filter((f) => f.id !== fn.id)
               x.budget.lines = x.budget.lines.filter((l) => l.fnId !== fn.id || !l.auto)
+              // Lines typed for this function stay in the budget, now under the whole wedding.
+              for (const l of x.budget.lines) if (l.fnId === fn.id) l.fnId = 'all'
               for (const g of x.guests) g.invited = g.invited.filter((i) => i !== fn.id)
             })
             onClose()
@@ -407,7 +452,7 @@ export function Field({ label, children, wide }: { label: string; children: Reac
 // ---------------------------------------------------------------- mandap designer (pheras)
 
 function MandapDesigner({ w, fn, up }: { w: Wedding; fn: WFunction; up: Up }) {
-  const p = fn.projectId ? readProject(fn.projectId) : null
+  const p = useMemo(() => (fn.projectId ? readProject(fn.projectId) : null), [fn.projectId])
   const current = (p?.decor ?? []).find((d) => d.kind === 'mandap')?.style ?? 'floral'
   const [style, setStyle] = useState<string>(current)
   const pick = (s: Decor['style']) => {
@@ -445,7 +490,7 @@ function NewWedding() {
   const [f, setF] = useState({ bride: '', groom: '', city: 'Jaipur', date: '', guests: 400 })
   const [kinds, setKinds] = useState<FnKind[]>(['haldi', 'mehendi', 'sangeet', 'baraat', 'pheras', 'reception'])
   const create = () => {
-    const w = newWedding({ ...f, date: f.date || new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10), kinds })
+    const w = newWedding({ ...f, date: f.date || new Date(Date.now() + 90 * 86400000).toLocaleDateString('en-CA'), kinds })
     saveWedding(w)
     setUI({ wedding: w.id })
   }
@@ -472,7 +517,7 @@ function NewWedding() {
             <input type="date" className="field w-full" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           </Field>
           <Field label="Guests (about)">
-            <input type="number" min={10} className="field w-full" value={f.guests} onChange={(e) => setF({ ...f, guests: Math.max(10, +e.target.value || 0) })} />
+            <NumberField label="Guests (about)" min={10} max={20000} className="w-full" value={f.guests} onChange={(guests) => setF({ ...f, guests })} />
           </Field>
         </div>
         <div className="label mt-6 mb-2">Functions</div>

@@ -43,6 +43,9 @@ body {
   outline-offset: 2px;
 }
 
+/* Shared components. In the components layer so Tailwind utilities on an element (pl-8, h-7, w-28…) win:
+   unlayered, these silently overrode them (search icons sat on the text, small inputs stayed full width). */
+@layer components {
 .glass {
   background: rgb(0 0 0 / 0.6);
   backdrop-filter: blur(14px);
@@ -136,6 +139,7 @@ select.field {
 
 .mono {
   font-family: var(--font-mono);
+}
 }
 
 .fade-in {

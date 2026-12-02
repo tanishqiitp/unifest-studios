@@ -33,6 +33,9 @@ begin
   if not exists (select 1 from public.shares s where s.code = submit_rsvp.share_code and s.data->>'type' = 'wedding-site') then
     raise exception 'This invitation link is not valid';
   end if;
+  if pg_column_size(coalesce(answers, '{}'::jsonb)) > 4000 then
+    raise exception 'Too many answers';
+  end if;
   if coalesce(trim(name), '') = '' then
     raise exception 'Please enter your name';
   end if;

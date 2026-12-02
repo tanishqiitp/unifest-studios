@@ -25,6 +25,14 @@ describe('wedding planner', () => {
     const w = make()
     const fn = w.functions.find((f) => f.kind === 'reception')!
     expect(headcount(w, fn).plan).toBe(400)
+    // A half-typed list with a few answers must not shrink the plan.
+    const early = newGuest([fn.id])
+    early.name = 'Early'
+    early.rsvp[fn.id] = 'yes'
+    w.guests.push(early)
+    expect(headcount(w, fn).plan).toBe(400)
+    w.guests = []
+    fn.expected = 40
     for (let i = 0; i < 10; i++) {
       const g = newGuest([fn.id])
       g.name = `Guest ${i}`
@@ -72,18 +80,27 @@ describe('wedding planner', () => {
   it('merges website RSVPs by phone or name, and adds new guests', () => {
     const w = make()
     const fn = w.functions[0]
-    const g = newGuest([])
+    const other = w.functions[1]
+    const g = newGuest([fn.id])
     g.name = 'Ravi Kumar'
     g.phone = '+91 98290 12345'
+    g.pax = 6
     w.guests.push(g)
-    const res = applyRsvps(w, [
-      { id: '1', name: 'Ravi', phone: '9829012345', pax: 2, meal: 'veg', answers: { [fn.id]: 'yes', bogus: 'yes' }, message: '', created_at: '2027-01-01' },
-      { id: '2', name: 'New Person', phone: '', pax: 1, meal: 'jain', answers: { [fn.id]: 'maybe' }, message: 'See you!', created_at: '2027-01-02' },
-    ])
+    const replies = [
+      { id: '1', name: 'Ravi', phone: '9829012345', pax: 1, meal: 'veg' as const, answers: { [fn.id]: 'yes' as const, [other.id]: 'yes' as const, bogus: 'yes' as const }, message: '', created_at: '2027-01-01' },
+      { id: '2', name: 'New Person', phone: '', pax: 1, meal: 'jain' as const, answers: { [fn.id]: 'maybe' as const }, message: 'See you!', created_at: '2027-01-02' },
+    ]
+    const res = applyRsvps(w, replies)
     expect(res).toEqual({ updated: 1, added: 1 })
     expect(g.rsvp[fn.id]).toBe('yes')
-    expect(g.rsvp.bogus).toBeUndefined()
-    expect(w.guests[1].invited).toContain(fn.id)
+    // Can't add themselves to a function they weren't invited to; the planner's head count stays.
+    expect(g.rsvp[other.id]).toBeUndefined()
+    expect(g.pax).toBe(6)
+    expect(w.guests[1]).toMatchObject({ review: true, invited: [fn.id] })
+    // Syncing again doesn't re-apply old replies over the planner's later edits.
+    g.rsvp[fn.id] = 'no'
+    expect(applyRsvps(w, replies)).toEqual({ updated: 0, added: 0 })
+    expect(g.rsvp[fn.id]).toBe('no')
   })
 
   it('adds up the budget and finds payments due soon', () => {
@@ -97,6 +114,9 @@ describe('wedding planner', () => {
     q.amount = 10000
     w.payments.push(p, q)
     expect(budgetTotals(w).estimate).toBe(300000)
+    // One line with an actual cost doesn't hide the estimates of the others.
+    w.budget.lines.push({ id: 'x', fnId: 'all', category: 'Venue', item: 'Lawn', estimate: 500000, actual: 450000 })
+    expect(budgetTotals(w).spend).toBe(750000)
     expect(duePayments(w, '2027-01-10').map((x) => x.overdue)).toEqual([true])
   })
 

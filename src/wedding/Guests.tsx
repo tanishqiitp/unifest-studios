@@ -6,6 +6,7 @@ import { Modal } from '../components/ui'
 import { FUNCTION_INFO } from '../lib/weddingData'
 import { headcount, newGuest, parseGuests, type Rsvp, type WGuest, type Wedding } from '../lib/wedding'
 import type { Up } from './WeddingPlanner'
+import { NumberField } from './fields'
 
 // Tapping a function cell steps through: not invited → invited (no answer) → yes → maybe → no → not invited.
 type Cell = 'none' | 'invited' | Rsvp
@@ -37,7 +38,8 @@ export function GuestsTab({ w, up }: { w: Wedding; up: Up }) {
   const csv = () => {
     const head = ['Name', 'Side', 'Family', 'Phone', 'People', 'Meal', 'VIP', 'Stay', ...fns.map((f) => f.name)]
     const rows = w.guests.map((g) => [g.name, g.side, g.family, g.phone, g.pax, g.meal, g.vip ? 'yes' : '', g.stay ?? '', ...fns.map((f) => (cellOf(g, f.id) === 'none' ? '' : cellOf(g, f.id)))])
-    const text = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+    // The BOM tells Excel the file is UTF-8, so Hindi / Devanagari names don't turn into garbage.
+    const text = '\uFEFF' + [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
     a.download = `${w.name} guests.csv`
@@ -68,7 +70,7 @@ export function GuestsTab({ w, up }: { w: Wedding; up: Up }) {
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mute" />
           <input className="field h-8 pl-8 w-52" placeholder="Search guests" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search guests" />
         </div>
-        <select className="field h-8" value={side} onChange={(e) => setSide(e.target.value as typeof side)} aria-label="Side">
+        <select className="field h-8 w-auto pr-6" value={side} onChange={(e) => setSide(e.target.value as typeof side)} aria-label="Side">
           <option value="all">Both sides</option>
           <option value="bride">Bride’s side</option>
           <option value="groom">Groom’s side</option>
@@ -103,7 +105,7 @@ export function GuestsTab({ w, up }: { w: Wedding; up: Up }) {
           <table className="w-full text-xs min-w-[860px]">
             <thead className="bg-raised text-[10px] uppercase tracking-wider text-mute">
               <tr>
-                <th className="text-left p-2">Name</th>
+                <th className="text-left p-2 sticky left-0 z-10 bg-raised">Name</th>
                 <th className="text-left p-2">Side</th>
                 <th className="text-left p-2">Family</th>
                 <th className="text-left p-2">Phone</th>
@@ -122,11 +124,16 @@ export function GuestsTab({ w, up }: { w: Wedding; up: Up }) {
             <tbody className="divide-y divide-line">
               {list.map((g) => (
                 <tr key={g.id}>
-                  <td className="p-1">
-                    <input className="field h-7 w-36" value={g.name} placeholder="Name" onChange={(e) => set(g.id, { name: e.target.value })} aria-label="Name" />
+                  <td className="p-1 sticky left-0 z-10 bg-ink">
+                    <input className="field h-7 w-36" value={g.name} placeholder="Name" onChange={(e) => set(g.id, { name: e.target.value })} aria-label="Guest name" />
+                    {g.review && (
+                      <button className="block mt-0.5 text-[10px] text-amber-300 underline underline-offset-2" title="Replied on the website but wasn't on your list. Check the name and which functions they're invited to, then tap to confirm." onClick={() => set(g.id, { review: undefined })}>
+                        From website: check
+                      </button>
+                    )}
                   </td>
                   <td className="p-1">
-                    <select className="field h-7 px-1" value={g.side} onChange={(e) => set(g.id, { side: e.target.value as WGuest['side'] })} aria-label="Side">
+                    <select className="field h-7 w-24 px-1" value={g.side} onChange={(e) => set(g.id, { side: e.target.value as WGuest['side'] })} aria-label="Side">
                       <option value="bride">Bride</option>
                       <option value="groom">Groom</option>
                       <option value="both">Common</option>
@@ -139,10 +146,10 @@ export function GuestsTab({ w, up }: { w: Wedding; up: Up }) {
                     <input className="field h-7 w-28" value={g.phone} placeholder="Phone" inputMode="tel" onChange={(e) => set(g.id, { phone: e.target.value })} aria-label="Phone" />
                   </td>
                   <td className="p-1 text-center">
-                    <input type="number" min={1} max={30} className="field h-7 w-12 text-center" value={g.pax} onChange={(e) => set(g.id, { pax: Math.max(1, Math.min(30, +e.target.value || 1)) })} aria-label="People" />
+                    <NumberField label={`People with ${g.name || "this guest"}`} min={1} max={30} className="h-7 w-12 text-center" value={g.pax} onChange={(pax) => set(g.id, { pax })} />
                   </td>
                   <td className="p-1 text-center">
-                    <select className="field h-7 px-1" value={g.meal} onChange={(e) => set(g.id, { meal: e.target.value as WGuest['meal'] })} aria-label="Meal">
+                    <select className="field h-7 w-24 px-1" value={g.meal} onChange={(e) => set(g.id, { meal: e.target.value as WGuest['meal'] })} aria-label="Meal">
                       <option value="veg">Veg</option>
                       <option value="jain">Jain</option>
                       <option value="non-veg">Non-veg</option>
@@ -155,7 +162,7 @@ export function GuestsTab({ w, up }: { w: Wedding; up: Up }) {
                     const c = cellOf(g, f.id)
                     return (
                       <td key={f.id} className="p-1 text-center">
-                        <button className={`h-7 min-w-[52px] rounded-md px-2 text-[11px] ${CELL[c].cls}`} title="Tap: invite → yes → maybe → no → not invited" onClick={() => step(g, f.id)}>
+                        <button className={`h-7 min-w-[52px] rounded-md px-2 text-[11px] ${CELL[c].cls}`} title="Tap: invite → yes → maybe → no → not invited" aria-label={`${g.name || 'Guest'} at ${f.name}: ${c === 'none' ? 'not invited' : c === 'invited' ? 'invited, no answer yet' : c}`} onClick={() => step(g, f.id)}>
                           {CELL[c].text}
                         </button>
                       </td>

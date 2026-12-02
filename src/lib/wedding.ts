@@ -52,6 +52,7 @@ export interface WGuest {
   rsvp: Record<string, Rsvp> // function id → answer
   stay?: string // hotel / room
   notes?: string
+  review?: boolean // came in from the website without matching anyone on the list: check before counting on them
 }
 
 export const CATEGORIES = ['Venue', 'Decor', 'Catering', 'Photo & video', 'Music & DJ', 'Makeup & mehendi', 'Attire & jewellery', 'Invitations', 'Transport', 'Stay', 'Pandit & rituals', 'Gifts & favours', 'Other'] as const
@@ -104,6 +105,7 @@ export interface Wedding {
   mood: { theme?: string; picks: string[]; colours: string[]; images: string[]; notes: string }
   invite: { headline: string; message: string; hosts: string; rsvpBy: string; theme: string }
   shareCode?: string // the couple's portal / wedding website link
+  rsvpSince?: string // created_at of the newest website reply already merged into the guest list
   createdAt: number
   updatedAt: number
 }
@@ -178,9 +180,12 @@ export function headcount(w: Wedding, fn: WFunction) {
   const no = invited.filter((g) => g.rsvp[fn.id] === 'no').reduce((a, g) => a + pax(g), 0)
   const waiting = invited.filter((g) => !g.rsvp[fn.id]).reduce((a, g) => a + pax(g), 0)
   const invitedPax = invited.reduce((a, g) => a + pax(g), 0)
-  // Until a third have answered, plan on the estimate; after that, on yes + maybe + 70% of those still to answer.
+  // Plan on the estimate until the guest list is complete (at least as many people invited as expected) and a
+  // third have answered; after that, on yes + maybe + 70% of those still to answer. A half-typed guest list
+  // must not shrink a 400-guest reception to the dozen people entered so far.
   const answered = invitedPax ? (yes + maybe + no) / invitedPax : 0
-  const plan = invited.length === 0 || answered < 1 / 3 ? Math.max(fn.expected, yes + maybe) : Math.round(yes + maybe + waiting * 0.7)
+  const complete = invitedPax >= fn.expected
+  const plan = !complete || answered < 1 / 3 ? Math.max(fn.expected, yes + maybe) : Math.round(yes + maybe + waiting * 0.7)
   const meals = { veg: 0, jain: 0, 'non-veg': 0 } as Record<WMeal, number>
   for (const g of invited) if (g.rsvp[fn.id] !== 'no') meals[g.meal] += pax(g)
   return { invited: invitedPax, yes, maybe, no, waiting, plan, meals }
@@ -210,12 +215,14 @@ export function budgetTotals(w: Wedding, fnId?: string) {
   const lines = w.budget.lines.filter((l) => !fnId || l.fnId === fnId)
   const estimate = lines.reduce((a, l) => a + (l.estimate || 0), 0)
   const actual = lines.reduce((a, l) => a + (l.actual || 0), 0)
+  // What the wedding will cost: each line's actual where known, else its estimate (not one or the other overall).
+  const spend = lines.reduce((a, l) => a + (l.actual || l.estimate || 0), 0)
   const paid = w.payments.filter((p) => p.paid && (!fnId || lines.some((l) => l.vendorId && l.vendorId === p.vendorId))).reduce((a, p) => a + p.amount, 0)
   const byCategory = CATEGORIES.map((c) => {
     const ls = lines.filter((l) => l.category === c)
-    return { category: c, estimate: ls.reduce((a, l) => a + l.estimate, 0), actual: ls.reduce((a, l) => a + l.actual, 0) }
+    return { category: c, estimate: ls.reduce((a, l) => a + l.estimate, 0), actual: ls.reduce((a, l) => a + l.actual, 0), spend: ls.reduce((a, l) => a + (l.actual || l.estimate), 0) }
   }).filter((r) => r.estimate || r.actual)
-  return { estimate, actual, paid, due: Math.max(0, actual - paid), byCategory }
+  return { estimate, actual, spend, paid, due: Math.max(0, spend - paid), byCategory }
 }
 
 /** Payments not yet made that fall due within `days` (or are overdue), soonest first. */
@@ -351,32 +358,41 @@ export interface RsvpReply {
 const digits = (s: string) => s.replace(/\D/g, '').slice(-10)
 
 /**
- * Merge replies from the wedding website into the guest list: matched by phone (last 10 digits) or exact name,
- * otherwise added as a new guest. Later replies win. Returns how many guests were updated and added.
+ * Merge replies from the wedding website into the guest list. Only replies newer than the last merge are used, so
+ * the planner's later edits stay. A reply matches a guest by phone (last 10 digits), or by exact name when either
+ * side has no phone. A matched guest only answers for functions they were invited to; their people count and
+ * notes stay as the planner set them (the message is added). Someone not on the list is added for review.
  */
 export function applyRsvps(w: Wedding, replies: RsvpReply[]) {
   let updated = 0
   let added = 0
   const fnIds = new Set(w.functions.map((f) => f.id))
-  for (const r of [...replies].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-    const answers = Object.fromEntries(Object.entries(r.answers ?? {}).filter(([k, v]) => fnIds.has(k) && ['yes', 'no', 'maybe'].includes(v))) as Record<string, Rsvp>
+  const fresh = [...replies].filter((r) => !w.rsvpSince || r.created_at > w.rsvpSince).sort((a, b) => a.created_at.localeCompare(b.created_at))
+  for (const r of fresh) {
+    const answers = Object.entries(r.answers ?? {}).filter(([k, v]) => fnIds.has(k) && ['yes', 'no', 'maybe'].includes(v)) as [string, Rsvp][]
     const phone = digits(r.phone || '')
-    let g = w.guests.find((x) => (phone.length >= 8 && digits(x.phone) === phone) || x.name.trim().toLowerCase() === r.name.trim().toLowerCase())
-    if (g) updated++
-    else {
+    const name = r.name.trim().toLowerCase()
+    let g = w.guests.find((x) => phone.length >= 8 && digits(x.phone) === phone) ?? w.guests.find((x) => x.name.trim().toLowerCase() === name && (!phone || digits(x.phone).length < 8))
+    if (g) {
+      updated++
+      for (const [fid, a] of answers) if (g.invited.includes(fid)) g.rsvp[fid] = a
+      g.meal = r.meal
+    } else {
       g = newGuest([])
       g.name = r.name.trim()
       g.phone = r.phone
+      g.pax = Math.max(1, r.pax || 1)
+      g.meal = r.meal
+      g.review = true
+      for (const [fid, a] of answers) {
+        g.invited.push(fid)
+        g.rsvp[fid] = a
+      }
       w.guests.push(g)
       added++
     }
-    g.pax = Math.max(1, r.pax || 1)
-    g.meal = r.meal
-    for (const [fid, a] of Object.entries(answers)) {
-      g.rsvp[fid] = a
-      if (!g.invited.includes(fid)) g.invited.push(fid)
-    }
-    if (r.message) g.notes = r.message
+    if (r.message) g.notes = [g.notes, `Website: ${r.message}`].filter(Boolean).join(' · ')
+    w.rsvpSince = r.created_at
   }
   return { updated, added }
 }
