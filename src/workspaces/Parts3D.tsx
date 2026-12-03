@@ -351,6 +351,7 @@ interface Ctx {
   led: THREE.Texture | null
   onPick?: (id: string, e: ThreeEvent<MouseEvent>) => void
   register?: (id: string, o: THREE.Object3D | null) => void
+  onHover?: (id: string | null) => void // the part under the pointer, to highlight it before a click
   selected?: Set<string>
   shadows: boolean
 }
@@ -361,6 +362,7 @@ export function PartsScene({
   shading = 'material',
   onPick,
   register,
+  onHover,
   selected,
   shadows = false,
 }: {
@@ -368,12 +370,13 @@ export function PartsScene({
   shading?: Shading
   onPick?: Ctx['onPick']
   register?: Ctx['register']
+  onHover?: Ctx['onHover']
   selected?: Set<string>
   shadows?: boolean
 }) {
   const all = project.parts ?? []
   const led = useSetContent(all.some((p) => p.mat.led) ? project.setContent : undefined)
-  const ctx = useMemo<Ctx>(() => ({ all, shading, led, onPick, register, selected, shadows }), [all, shading, led, onPick, register, selected, shadows])
+  const ctx = useMemo<Ctx>(() => ({ all, shading, led, onPick, register, onHover, selected, shadows }), [all, shading, led, onPick, register, onHover, selected, shadows])
   if (!all.length) return null
   const roots = childrenOf(all, undefined)
   const cx = project.venue.w / 2
@@ -485,6 +488,8 @@ function PartNode({ p, mirrored, root, copy = 0 }: { p: Part; mirrored?: boolean
                       }
                     : undefined
                 }
+                onPointerOver={ctx.onHover && !mirrored ? (e) => (e.stopPropagation(), ctx.onHover!(p.id)) : undefined}
+                onPointerOut={ctx.onHover && !mirrored ? () => ctx.onHover!(null) : undefined}
               />
             )}
             {sel && shape && i === 0 && <SelOutline geo={shape} />}

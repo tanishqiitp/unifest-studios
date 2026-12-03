@@ -9,7 +9,7 @@ import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { guessMetres, rememberMesh, toUnit } from '../lib/meshImport'
-import { GizmoHelper, GizmoViewport, Grid, OrbitControls, PerformanceMonitor, TransformControls } from '@react-three/drei'
+import { ContactShadows, GizmoHelper, GizmoViewport, Grid, OrbitControls, PerformanceMonitor, TransformControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { create } from 'zustand'
 import {
@@ -87,6 +87,8 @@ interface ModelUI {
   drawKind: PartKind | null // the shape to draw on the floor
   ruler: [number, number, number][] // measured points, three.js coordinates
   clip: { pos: Vec3; rot: Vec3; scl: Vec3 } | null // copied placement (position on stage)
+  hover: string | null // the part under the pointer (top-level, as a click would pick it)
+  boxSel: boolean // B: drag a box on screen to select every part inside it
   objs: Record<string, THREE.Object3D>
   set: (p: Partial<ModelUI>) => void
 }
@@ -110,6 +112,8 @@ export const useModel = create<ModelUI>((set) => ({
   drawKind: null,
   ruler: [],
   clip: null,
+  hover: null,
+  boxSel: false,
   objs: {},
   set: (p) => set(p),
 }))
@@ -301,10 +305,13 @@ export function ModelWorkspace() {
       </aside>
       <div className="relative flex-1 min-w-0 bg-canvas">
         <Viewport root={root} />
+        <BoxSelect />
+        <ModalBar />
+        <AddMenu />
         <Toolbar root={root} />
         <ToolHint />
         <div className="absolute left-4 bottom-4 text-[11px] text-mute pointer-events-none hidden lg:block">
-          G move · R rotate · S scale · X/Y/Z lock axis · Shift+D duplicate · Ctrl+D repeat · End drop · / isolate · Shift+G similar · Ctrl+G group · H hide · F frame · Shift+R ruler · P place on face · Alt free move
+          G move · R rotate · S scale (follow the mouse, type numbers, click keeps, right-click cancels) · Shift+A add · X/Y/Z lock axis · Shift+D duplicate · Ctrl+D repeat · End drop · / isolate · Shift+G similar · Ctrl+G group · H hide · F frame · Shift+R ruler · P place on face · B box select · Alt free move
         </div>
       </div>
       <aside className="w-80 shrink-0 border-l border-line bg-panel overflow-y-auto">{active ? <Props p={active} /> : <Overview />}</aside>
@@ -473,12 +480,12 @@ function OutlinerRow({ p, depth, open, toggle }: { p: Part; depth: number; open:
 
 // Duplicate. With repeat (Ctrl+D), like Tinkercad: copy, move or turn the copy, then Ctrl+D again places the
 // next copy with the same step, so rows, stairs and circles take a few key presses.
-export function duplicateSel(repeat = false) {
+export function duplicateSel(repeat = false, offset: Vec3 = [1, 0, 0]) {
   const { sel, set, rep, dupOf } = useModel.getState()
   if (!sel.length) return
   const ps = parts()
   const step = repeat && rep && dupOf.length === sel.length && dupOf.every((id) => sel.includes(id)) ? rep : null
-  const add = duplicate(ps, sel, step ? step.d : [1, 0, 0])
+  const add = duplicate(ps, sel, step ? step.d : offset)
   const roots = add.filter((a) => !add.some((b) => b.id === a.parent))
   if (step) for (const r of roots) r.rot = r.rot.map((v, i) => Math.round((v + step.r[i]) * 10) / 10) as Vec3
   editParts((xs) => [...xs, ...add])
@@ -519,24 +526,41 @@ function useShortcuts() {
       const k = e.key.toLowerCase()
       const mod = e.ctrlKey || e.metaKey
       const take = () => (e.preventDefault(), e.stopImmediatePropagation())
+      if (useModal.getState().op) {
+        if (modalKey(e)) take()
+        return
+      }
       if (e.code === 'Numpad1') return (take(), m.set({ view: { v: mod ? 'back' : 'front', n: m.view.n + 1 } }))
       if (e.code === 'Numpad3') return (take(), m.set({ view: { v: mod ? 'left' : 'right', n: m.view.n + 1 } }))
       if (e.code === 'Numpad7') return (take(), m.set({ view: { v: 'top', n: m.view.n + 1 } }))
+      // Numpad 2/4/6/8 orbit in 15° steps, like Blender.
+      if (['Numpad2', 'Numpad4', 'Numpad6', 'Numpad8'].includes(e.code)) return (take(), orbitStep(e.code))
+      if (e.shiftKey && k === 'a' && !mod) return (take(), window.dispatchEvent(new Event('unifest:addmenu')))
       if (e.code === 'Numpad0' || e.code === 'Numpad5') return (take(), m.set({ view: { v: 'iso', n: m.view.n + 1 } }))
       if (e.code === 'NumpadDecimal' || (!mod && k === 'f')) return (take(), m.set({ frame: m.frame + 1 }))
       if (mod && k === 'g') return (take(), e.shiftKey ? ungroupSel() : groupSel())
       if (mod && k === 'd') return (take(), duplicateSel(true))
-      if (e.shiftKey && k === 'd') return (take(), duplicateSel())
+      if (e.shiftKey && k === 'd') return (take(), duplicateSel(false, [0, 0, 0]), startModalSoon('translate')) // Blender: the copy starts on the original and follows the mouse
       if (e.shiftKey && k === 'g') return (take(), selectSimilar())
       if (mod) return
       if (k === 'end') return (take(), dropSel())
       if (e.shiftKey && k === 'r') return (take(), m.set({ tool: m.tool === 'ruler' ? null : 'ruler', ruler: [] }))
       if (k === 'p') return (take(), m.sel.length ? m.set({ tool: m.tool === 'place' ? null : 'place' }) : undefined)
+      if (k === 'b') return (take(), m.set({ boxSel: !m.boxSel }))
+      if (k === 'escape' && m.boxSel) return (take(), m.set({ boxSel: false }))
       if (k === 'escape' && m.tool) return (take(), m.set({ tool: null, ruler: [] }))
       if (k === '/' || e.code === 'NumpadDivide') return (take(), toggleIsolate())
-      if (k === 'g') return (take(), m.set({ mode: 'translate', axis: null }))
-      if (k === 'r') return (take(), m.set({ mode: 'rotate', axis: null }))
-      if (k === 's') return (take(), m.set({ mode: 'scale', axis: null }))
+      // Alt+R / Alt+S clear rotation / scale, like Blender.
+      if (e.altKey && (k === 'r' || k === 's'))
+        return (take(), editParts((ps) => ps.map((p) => (m.sel.includes(p.id) && !p.locked ? { ...p, ...(k === 'r' ? { rot: [0, 0, 0] as Vec3 } : { scl: [1, 1, 1] as Vec3 }) } : p))))
+      // G / R / S: the parts follow the mouse right away (Blender). With nothing selected, it just picks the handle type.
+      if (k === 'g' || k === 'r' || k === 's') {
+        take()
+        const mode: Mode = k === 'g' ? 'translate' : k === 'r' ? 'rotate' : 'scale'
+        m.set({ mode, axis: null })
+        if (!e.repeat) startModal(mode)
+        return
+      }
       if (k === 'x' || k === 'y' || k === 'z') return (take(), m.set({ axis: m.axis === k ? null : k }))
       if (k === 'delete' || k === 'backspace') return (take(), deleteSel())
       if (k === 'h' && e.altKey) return (take(), editParts((ps) => ps.map((p) => (p.hidden ? { ...p, hidden: false } : p))))
@@ -714,7 +738,8 @@ function ViewBridge() {
   const { gl, scene, camera, invalidate, controls } = useThree() as unknown as { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; invalidate: () => void; controls: ViewControls | null }
   useEffect(() => {
     Object.assign(view, { gl, scene, camera, invalidate, controls: controls ?? undefined })
-    return () => void Object.assign(view, { gl: undefined, scene: undefined, camera: undefined, controls: undefined })
+    // Only clear if a newer view hasn't already taken over (a remount can run this after the new view's setup).
+    return () => void (view.gl === gl && Object.assign(view, { gl: undefined, scene: undefined, camera: undefined, controls: undefined }))
   }, [gl, scene, camera, invalidate, controls])
   return null
 }
@@ -908,6 +933,13 @@ function Viewport({ root }: { root: React.RefObject<THREE.Group | null> }) {
     const s = useModel.getState().sel
     useModel.getState().set({ sel: e.shiftKey || e.ctrlKey || e.metaKey ? (s.includes(target) ? s.filter((x) => x !== target) : [...s, target]) : [target] })
   }, [])
+  const hover = useCallback((id: string | null) => {
+    const m = useModel.getState()
+    const h = id && !m.tool ? topOf(parts(), id) : null
+    if (m.hover !== h) m.set({ hover: h })
+    document.body.style.cursor = h ? 'pointer' : ''
+  }, [])
+  useEffect(() => () => void (document.body.style.cursor = ''), [])
   return (
     <Canvas
       onCreated={glCreated}
@@ -930,6 +962,8 @@ function Viewport({ root }: { root: React.RefObject<THREE.Group | null> }) {
           <shadowMaterial opacity={0.25} />
         </mesh>
       )}
+      {/* Soft shadow under every part so things sit on the floor instead of floating. Best quality has real shadows. */}
+      {!shadows && q !== 'draft' && <ContactShadows userData={{ helper: true }} position={[L.cx, 0.004, L.front]} scale={80} far={10} blur={2.4} opacity={light ? 0.38 : 0.7} resolution={512} />}
       <Grid userData={{ helper: true }} position={[L.cx, 0.001, L.front]} args={[300, 300]} cellSize={1} sectionSize={5} cellColor={light ? '#d0d0d0' : '#1d1d1d'} sectionColor={light ? '#a8a8a8' : '#353535'} fadeDistance={180} infiniteGrid />
       {m.context && !m.isolate && (
         <group>
@@ -938,12 +972,14 @@ function Viewport({ root }: { root: React.RefObject<THREE.Group | null> }) {
         </group>
       )}
       <group ref={root}>
-        <PartsScene project={shown} shading={m.shading} onPick={pick} register={register} selected={selSet} shadows={shadows} />
+        <PartsScene project={shown} shading={m.shading} onPick={pick} register={register} onHover={hover} selected={selSet} shadows={shadows} />
       </group>
       <Gizmo />
       <Guides />
       <PointerTools />
       <SizeBox />
+      <HoverBox />
+      <ModalLine />
       <RulerMarks />
       <ViewBridge />
       {m.person && <ScaleFigure x={L.cx + Math.min(6, L.w / 2 + 1.5)} y={L.front + 1.5} z={0} />}
@@ -960,7 +996,7 @@ function Viewport({ root }: { root: React.RefObject<THREE.Group | null> }) {
 // Development only: lets automated checks reach the camera.
 function DevHook() {
   const { camera, gl, scene } = useThree()
-  useEffect(() => void ((window as unknown as Record<string, unknown>).__model = { camera, gl, scene, ui: useModel }), [camera, gl, scene])
+  useEffect(() => void ((window as unknown as Record<string, unknown>).__model = { camera, gl, scene, ui: useModel, view, modal: useModal }), [camera, gl, scene])
   return null
 }
 
@@ -992,7 +1028,8 @@ function CamRig({ cx, cy }: { cx: number; cy: number }) {
     controls.update()
     invalidate()
   }, [frame, camera, controls, invalidate])
-  return <OrbitControls makeDefault target={[cx, 2, cy]} maxPolarAngle={Math.PI - 0.01} />
+  // Blender hands: middle-drag orbits, Shift+middle pans, wheel zooms. Left-drag still orbits for touchpads.
+  return <OrbitControls makeDefault target={[cx, 2, cy]} maxPolarAngle={Math.PI - 0.01} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }} />
 }
 
 // Move / rotate / scale handle. Drags every selected part together; one undo step on release.
@@ -1009,8 +1046,9 @@ function Gizmo() {
   const snap0 = useRef<{ w: THREE.Vector3; box: Box; others: Box[] } | null>(null)
   const sculpting = useSculpt((s) => s.on)
   const clickTool = useModel((s) => s.tool)
+  const modal = useModal((s) => s.op)
   // No move handles while sculpting, or on scattered copies (they always sit on their parent's surface).
-  if (!part || !obj || part.locked || !obj.parent || clickTool || (sculpting && part.kind === 'sculpt') || part.array?.mode === 'surface') return null
+  if (!part || !obj || part.locked || !obj.parent || clickTool || modal || (sculpting && part.kind === 'sculpt') || part.array?.mode === 'surface') return null
   const snapshot = () => {
     start.current = new Map(sel.filter((id) => objs[id]).map((id) => [id, { p: objs[id].position.clone(), r: objs[id].rotation.clone(), s: objs[id].scale.clone() }]))
     const box = mode === 'translate' && useModel.getState().snapParts ? boxOf(active) : null
@@ -2453,4 +2491,449 @@ async function importMesh(f: File) {
   } catch (e) {
     notify((e as Error).message || 'Could not import that file')
   }
+}
+
+// A light box around the part the pointer is over, so you can see what a click will pick.
+const hoverMat = new THREE.LineBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.55, depthTest: false })
+function HoverBox() {
+  const hover = useModel((s) => s.hover)
+  const sel = useModel((s) => s.sel)
+  const objs = useModel((s) => s.objs)
+  const all = useStore((s) => s.project.parts ?? NO_PARTS)
+  const obj = hover && !sel.includes(hover) ? objs[hover] : undefined
+  const geo = useMemo(() => {
+    if (!obj?.parent) return null
+    const box = new THREE.Box3().setFromObject(obj)
+    if (box.isEmpty()) return null
+    const size = box.getSize(new THREE.Vector3()).addScalar(0.04)
+    const c = box.getCenter(new THREE.Vector3())
+    const b = new THREE.BoxGeometry(size.x, size.y, size.z).translate(c.x, c.y, c.z)
+    const e = new THREE.EdgesGeometry(b)
+    b.dispose()
+    return e
+  }, [obj, all]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => geo?.dispose(), [geo])
+  if (!geo) return null
+  return <lineSegments geometry={geo} material={hoverMat} renderOrder={9} userData={{ helper: true }} raycast={() => null} />
+}
+
+// B, then drag a box: every visible, unlocked top-level part whose middle is inside it gets selected.
+// Shift adds to the selection. Esc or B again cancels.
+function BoxSelect() {
+  const on = useModel((s) => s.boxSel)
+  const [r, setR] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  if (!on) return null
+  const finish = (shift: boolean) => {
+    const m = useModel.getState()
+    const cam = view.camera
+    const el = view.gl?.domElement
+    if (!r || !cam || !el) return m.set({ boxSel: false })
+    const rect = el.getBoundingClientRect()
+    const [ax, bx] = [Math.min(r.x0, r.x1), Math.max(r.x0, r.x1)]
+    const [ay, by] = [Math.min(r.y0, r.y1), Math.max(r.y0, r.y1)]
+    const picked: string[] = []
+    if (bx - ax > 3 && by - ay > 3)
+      for (const p of childrenOf(parts(), undefined)) {
+        const o = m.objs[p.id]
+        if (p.hidden || p.locked || !o?.parent) continue
+        const box = new THREE.Box3().setFromObject(o)
+        if (box.isEmpty()) continue
+        const v = box.getCenter(new THREE.Vector3()).project(cam)
+        if (v.z > 1) continue
+        const sx = rect.left + ((v.x + 1) / 2) * rect.width
+        const sy = rect.top + ((1 - v.y) / 2) * rect.height
+        if (sx >= ax && sx <= bx && sy >= ay && sy <= by) picked.push(p.id)
+      }
+    m.set({ boxSel: false, sel: shift ? [...new Set([...m.sel, ...picked])] : picked })
+    setR(null)
+    view.invalidate?.()
+  }
+  return (
+    <div
+      className="absolute inset-0 z-10 cursor-crosshair"
+      style={{ touchAction: 'none' }}
+      onPointerDown={(e) => {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId)
+        } catch {
+          /* pointer already gone */
+        }
+        setR({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY })
+      }}
+      onPointerMove={(e) => r && setR({ ...r, x1: e.clientX, y1: e.clientY })}
+      onPointerUp={(e) => finish(e.shiftKey)}
+      onContextMenu={(e) => (e.preventDefault(), useModel.getState().set({ boxSel: false }))}
+    >
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 glass rounded-lg px-3 py-1.5 text-xs pointer-events-none">Drag a box around the parts to select · Shift adds · Esc cancels</div>
+      {r && (
+        <div
+          className="fixed border border-amber-300 bg-amber-300/10 pointer-events-none"
+          style={{ left: Math.min(r.x0, r.x1), top: Math.min(r.y0, r.y1), width: Math.abs(r.x1 - r.x0), height: Math.abs(r.y1 - r.y0) }}
+        />
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Blender-style modal transform
+// G / R / S with parts selected: the parts follow the mouse straight away (no handle to grab).
+// X / Y / Z lock to an axis (again: the part's own axis, a third time: free); Shift+X/Y/Z: everything but that axis.
+// Type a number for an exact amount (metres, degrees or a factor). Ctrl snaps. Click or Enter keeps it; right-click or Esc puts it back.
+
+type MAxis = 'x' | 'y' | 'z'
+type ModalOp = { mode: Mode; axis: MAxis | null; plane: boolean; local: boolean; num: string; text: string }
+export const useModal = create<{ op: ModalOp | null }>(() => ({ op: null }))
+// Venue axes in three.js: x across = X, y depth = Z, z up = Y.
+const MAX: Record<MAxis, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 0, 1), z: new THREE.Vector3(0, 1, 0) }
+const MCOMP: Record<MAxis, 'x' | 'y' | 'z'> = { x: 'x', y: 'z', z: 'y' }
+const MCOL: Record<MAxis, string> = { x: '#ff3352', y: '#8bdc00', z: '#2890ff' }
+type MItem = { id: string; o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; wp: THREE.Vector3; wq: THREE.Quaternion }
+let ses: { items: MItem[]; pivot: THREE.Vector3; activeQ: THREE.Quaternion; m0: THREE.Vector2; m: THREE.Vector2; ang: number; lastAng: number; ctrl: boolean } | null = null
+const ptr = new THREE.Vector2() // last mouse position on screen
+if (typeof window !== 'undefined') window.addEventListener('pointermove', (e) => void ptr.set(e.clientX, e.clientY), true)
+
+const mRay = (m: THREE.Vector2) => {
+  const r = view.gl!.domElement.getBoundingClientRect()
+  const rc = new THREE.Raycaster()
+  rc.setFromCamera(new THREE.Vector2(((m.x - r.left) / r.width) * 2 - 1, -((m.y - r.top) / r.height) * 2 + 1), view.camera!)
+  return rc.ray
+}
+const mScreen = (w: THREE.Vector3) => {
+  const r = view.gl!.domElement.getBoundingClientRect()
+  const v = w.clone().project(view.camera!)
+  return new THREE.Vector2(r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height)
+}
+const modalAxisDir = (op: ModalOp) => (op.axis ? (op.local && ses ? MAX[op.axis].clone().applyQuaternion(ses.activeQ).normalize() : MAX[op.axis].clone()) : null)
+
+function startModal(mode: Mode) {
+  if (!view.camera || !view.gl) return false
+  const op0: ModalOp = { mode, axis: null, plane: false, local: false, num: '', text: '' }
+  if (ses) {
+    // G -> R -> S in the middle of a move switches, like Blender.
+    restoreModal()
+    ses.m0.copy(ses.m)
+    ses.ang = 0
+    ses.lastAng = angleAt(ses.m)
+    useModal.setState({ op: op0 })
+    applyModal()
+    return true
+  }
+  const ui = useModel.getState()
+  if (ui.tool || ui.boxSel || useSculpt.getState().on) return false
+  const all = parts()
+  let ids = ui.sel.filter((id) => {
+    const p = all.find((q) => q.id === id)
+    return p && !p.locked && p.array?.mode !== 'surface' && ui.objs[id]?.parent
+  })
+  // A part inside a selected group already moves with the group.
+  const chosen = new Set(ids.map((id) => ui.objs[id]))
+  ids = ids.filter((id) => {
+    for (let a = ui.objs[id].parent; a; a = a.parent) if (chosen.has(a)) return false
+    return true
+  })
+  if (!ids.length) return false
+  const items = ids.map((id) => {
+    const o = ui.objs[id]
+    o.updateWorldMatrix(true, false)
+    return { id, o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), wp: o.getWorldPosition(new THREE.Vector3()), wq: o.getWorldQuaternion(new THREE.Quaternion()) }
+  })
+  const pivot = items.reduce((a, i) => a.add(i.wp), new THREE.Vector3()).divideScalar(items.length)
+  ses = { items, pivot, activeQ: items[items.length - 1].wq.clone(), m0: ptr.clone(), m: ptr.clone(), ang: 0, lastAng: 0, ctrl: false }
+  ses.lastAng = angleAt(ses.m)
+  useModal.setState({ op: op0 })
+  window.addEventListener('pointermove', onModalMove, true)
+  window.addEventListener('pointerdown', onModalDown, true)
+  window.addEventListener('contextmenu', blockMenu, true)
+  applyModal()
+  return true
+}
+
+// After a duplicate or add: wait for the new parts to appear, then pick them up.
+function startModalSoon(mode: Mode, tries = 90) {
+  requestAnimationFrame(() => {
+    const { sel, objs } = useModel.getState()
+    if (sel.length && sel.every((id) => objs[id]?.parent)) startModal(mode)
+    else if (tries > 0) startModalSoon(mode, tries - 1)
+  })
+}
+
+const angleAt = (m: THREE.Vector2) => {
+  const c = mScreen(ses!.pivot)
+  return Math.atan2(-(m.y - c.y), m.x - c.x)
+}
+function onModalMove(e: PointerEvent) {
+  if (!ses) return
+  if (!view.gl || !view.camera) return endModal(false)
+  ses.m.set(e.clientX, e.clientY)
+  ses.ctrl = e.ctrlKey || e.metaKey
+  const a = angleAt(ses.m)
+  ses.ang += Math.atan2(Math.sin(a - ses.lastAng), Math.cos(a - ses.lastAng))
+  ses.lastAng = a
+  applyModal()
+}
+function onModalDown(e: PointerEvent) {
+  if (!ses) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  endModal(e.button === 0)
+}
+function blockMenu(e: Event) {
+  e.preventDefault()
+  e.stopImmediatePropagation()
+}
+
+function restoreModal() {
+  for (const i of ses?.items ?? []) {
+    i.o.position.copy(i.p)
+    i.o.quaternion.copy(i.q)
+    i.o.scale.copy(i.s)
+  }
+}
+
+function applyModal() {
+  const op = useModal.getState().op
+  const cam = view.camera
+  if (!ses || !op || !cam || !view.gl) return
+  restoreModal()
+  const { items, pivot } = ses
+  const n = parseFloat(op.num)
+  const num = op.num !== '' && op.num !== '-' && Number.isFinite(n) ? n : null
+  const a = modalAxisDir(op)
+  const back = cam.getWorldDirection(new THREE.Vector3()).negate()
+  const setWorld = (i: MItem, w: THREE.Vector3) => i.o.position.copy(i.o.parent!.worldToLocal(w.clone()))
+  const r2 = (v: number) => Math.round(v * 1000) / 1000
+  let text = ''
+  if (op.mode === 'translate') {
+    const d = new THREE.Vector3()
+    if (num != null) d.copy(a ?? MAX.x).multiplyScalar(num)
+    else {
+      const r0 = mRay(ses.m0).clone()
+      const r1 = mRay(ses.m).clone()
+      if (a && !op.plane) {
+        const far = a.clone().multiplyScalar(1e4)
+        const p0 = new THREE.Vector3()
+        const p1 = new THREE.Vector3()
+        r0.distanceSqToSegment(pivot.clone().sub(far), pivot.clone().add(far), undefined, p0)
+        r1.distanceSqToSegment(pivot.clone().sub(far), pivot.clone().add(far), undefined, p1)
+        d.subVectors(p1, p0)
+      } else {
+        const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(a ?? back, pivot)
+        const p0 = r0.intersectPlane(pl, new THREE.Vector3())
+        const p1 = r1.intersectPlane(pl, new THREE.Vector3())
+        if (p0 && p1) d.subVectors(p1, p0)
+      }
+      if (ses.ctrl) d.set(Math.round(d.x / 0.25) * 0.25, Math.round(d.y / 0.25) * 0.25, Math.round(d.z / 0.25) * 0.25)
+      // Snapping can push it off a tilted axis: keep it on the line.
+      if (a && !op.plane && op.local) d.copy(a).multiplyScalar(d.dot(a))
+    }
+    for (const i of items) setWorld(i, i.wp.clone().add(d))
+    text = `Move  across ${r2(d.x)} m · depth ${r2(d.z)} m · up ${r2(d.y)} m`
+  } else if (op.mode === 'rotate') {
+    const axis = a ?? back
+    let deg = num != null ? num : THREE.MathUtils.radToDeg(ses.ang) * (a && a.dot(back) < 0 ? -1 : 1)
+    if (num == null && ses.ctrl) deg = Math.round(deg / 15) * 15
+    const q = new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(deg))
+    for (const i of items) {
+      setWorld(i, i.wp.clone().sub(pivot).applyQuaternion(q).add(pivot))
+      const pq = i.o.parent!.getWorldQuaternion(new THREE.Quaternion())
+      i.o.quaternion.copy(pq.invert().multiply(q.clone().multiply(i.wq)))
+    }
+    text = `Rotate  ${Math.round(deg * 10) / 10}°`
+  } else {
+    const c = mScreen(pivot)
+    let f = num != null ? num : ses.m.distanceTo(c) / Math.max(4, ses.m0.distanceTo(c))
+    if (num == null && ses.ctrl) f = Math.round(f * 10) / 10
+    const comps: ('x' | 'y' | 'z')[] = op.axis ? (op.plane ? (['x', 'y', 'z'] as const).filter((k) => k !== MCOMP[op.axis!]) : [MCOMP[op.axis]]) : ['x', 'y', 'z']
+    for (const i of items) {
+      for (const k of comps) i.o.scale[k] = i.s[k] * f
+      const off = i.wp.clone().sub(pivot)
+      for (const k of comps) off[k] *= f
+      setWorld(i, pivot.clone().add(off))
+    }
+    text = `Scale  ×${Math.round(f * 1000) / 1000}`
+  }
+  const ax = op.axis ? `${op.plane ? 'all but ' : ''}${op.axis.toUpperCase()}${op.local ? ' (own axis)' : ''}` : 'free'
+  useModal.setState({ op: { ...op, text: `${text}  ·  ${ax}${op.num ? `  ·  typed ${op.num}` : ''}` } })
+  view.invalidate?.()
+}
+
+function endModal(keep: boolean) {
+  window.removeEventListener('pointermove', onModalMove, true)
+  window.removeEventListener('pointerdown', onModalDown, true)
+  // The right-click menu comes after pointerdown: keep blocking it for a moment.
+  setTimeout(() => window.removeEventListener('contextmenu', blockMenu, true), 300)
+  const s = ses
+  ses = null
+  useModal.setState({ op: null })
+  if (!s) return
+  if (!keep) {
+    for (const i of s.items) {
+      i.o.position.copy(i.p)
+      i.o.quaternion.copy(i.q)
+      i.o.scale.copy(i.s)
+    }
+    view.invalidate?.()
+    return
+  }
+  const r2 = (n: number, k = 1000) => Math.round(n * k) / k
+  const ui = useModel.getState()
+  const act = s.items[s.items.length - 1]
+  // Moving a fresh copy teaches Ctrl+D the step to repeat.
+  if (ui.dupBase && ui.dupOf.length === ui.sel.length && ui.dupOf.every((id) => ui.sel.includes(id))) {
+    const pos = fromThree(act.o.position)
+    const rot = rotFromThree(act.o.rotation)
+    ui.set({ rep: { d: pos.map((v, i) => r2(v - ui.dupBase!.pos[i])) as Vec3, r: rot.map((v, i) => r2(v - ui.dupBase!.rot[i], 10)) as Vec3 } })
+  }
+  const by = new Map(s.items.map((i) => [i.id, i.o]))
+  editParts((ps) =>
+    ps.map((p) => {
+      const o = by.get(p.id)
+      if (!o) return p
+      return {
+        ...p,
+        pos: fromThree(o.position).map((n) => r2(n)) as Vec3,
+        rot: rotFromThree(o.rotation).map((n) => r2(n, 10)) as Vec3,
+        scl: fromThree(o.scale).map((n) => r2(Math.abs(n) < 0.01 ? 0.01 * Math.sign(n || 1) : n)) as Vec3,
+      }
+    }),
+  )
+}
+
+// Keys while a modal move runs. Everything is swallowed so app shortcuts don't fire mid-move.
+function modalKey(e: KeyboardEvent) {
+  const op = useModal.getState().op
+  if (!op) return false
+  const k = e.key.toLowerCase()
+  const set = (p: Partial<ModalOp>) => {
+    useModal.setState({ op: { ...op, ...p } })
+    applyModal()
+  }
+  if (k === 'escape') endModal(false)
+  else if (k === 'enter' || k === ' ') endModal(true)
+  else if (k === 'g' || k === 'r' || k === 's') startModal(k === 'g' ? 'translate' : k === 'r' ? 'rotate' : 'scale')
+  else if (k === 'x' || k === 'y' || k === 'z') {
+    const plane = e.shiftKey
+    if (op.axis !== k || op.plane !== plane) set({ axis: k, plane, local: false })
+    else if (!op.local) set({ local: true })
+    else set({ axis: null, plane: false, local: false })
+  } else if (/^[0-9.]$/.test(e.key)) set({ num: op.num + e.key })
+  else if (e.key === '-') set({ num: op.num.startsWith('-') ? op.num.slice(1) : '-' + op.num })
+  else if (k === 'backspace') set({ num: op.num.slice(0, -1) })
+  else if (k === 'control' || k === 'meta') {
+    if (ses) ses.ctrl = true
+    applyModal()
+  }
+  return true
+}
+
+// The axis being locked to, drawn as a long coloured line through the middle of the selection.
+function ModalLine() {
+  const op = useModal((s) => s.op)
+  const key = op && !op.plane && op.axis ? `${op.axis}${op.local}` : ''
+  const geo = useMemo(() => {
+    const a = op && key ? modalAxisDir(op) : null
+    const c = ses?.pivot
+    if (!a || !c) return null
+    return new THREE.BufferGeometry().setFromPoints([c.clone().addScaledVector(a, -500), c.clone().addScaledVector(a, 500)])
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => geo?.dispose(), [geo])
+  const line = useMemo(() => (geo && op?.axis ? new THREE.Line(geo, new THREE.LineBasicMaterial({ color: MCOL[op.axis], depthTest: false, transparent: true, opacity: 0.9 })) : null), [geo]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => (line?.material as THREE.Material | undefined)?.dispose(), [line])
+  if (!line) return null
+  return <primitive object={line} renderOrder={11} userData={{ helper: true }} />
+}
+
+// What the keys do right now, like Blender's status bar.
+function ModalBar() {
+  const op = useModal((s) => s.op)
+  // Leaving the workspace mid-move puts the parts back.
+  useEffect(() => () => void (useModal.getState().op && endModal(false)), [])
+  if (!op) return null
+  return (
+    <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-20 glass rounded-xl px-3 py-1.5 text-[11px] max-w-[94%] pointer-events-none">
+      <div className="font-medium tabular-nums">{op.text}</div>
+      <div className="text-mute">Click or Enter: keep · Right-click or Esc: cancel · X/Y/Z lock axis (twice: own axis, Shift: all but) · type a number · Ctrl: snap · G/R/S switch</div>
+    </div>
+  )
+}
+
+// Shift+A: add a shape at the pointer. Type to filter, Enter adds the first match, then it follows the mouse.
+function AddMenu() {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [q, setQ] = useState('')
+  useEffect(() => {
+    const open = () => {
+      setQ('')
+      setAt({ x: ptr.x, y: ptr.y })
+    }
+    window.addEventListener('unifest:addmenu', open)
+    return () => window.removeEventListener('unifest:addmenu', open)
+  }, [])
+  if (!at) return null
+  const ql = q.trim().toLowerCase()
+  const kinds = (Object.keys(PART_KINDS) as Exclude<PartKind, 'group'>[]).filter((k) => !ql || PART_KINDS[k].name.toLowerCase().includes(ql) || k.includes(ql))
+  const add = (k: PartKind) => {
+    setAt(null)
+    addPart(k)
+    startModalSoon('translate')
+  }
+  return (
+    <div className="fixed inset-0 z-50" onPointerDown={() => setAt(null)} onContextMenu={(e) => (e.preventDefault(), setAt(null))}>
+      <div
+        role="menu"
+        aria-label="Add a shape"
+        className="absolute glass rounded-xl p-2 w-56 text-xs shadow-xl"
+        style={{ left: Math.max(8, Math.min(at.x, window.innerWidth - 240)), top: Math.max(8, Math.min(at.y, window.innerHeight - 400)) }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className="px-1 pb-1 font-medium">Add</div>
+        <input
+          autoFocus
+          className="field h-7 w-full mb-1"
+          placeholder="Search shapes…"
+          aria-label="Search shapes"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Escape') setAt(null)
+            if (e.key === 'Enter' && kinds[0]) add(kinds[0])
+          }}
+        />
+        <div className="max-h-80 overflow-y-auto">
+          {(['Basic', 'Stage', 'Advanced'] as const).map((g) => {
+            const ks = kinds.filter((k) => PART_KINDS[k].group === g)
+            if (!ks.length) return null
+            return (
+              <div key={g}>
+                <div className="px-1 pt-1 text-[10px] uppercase tracking-wide text-mute">{g}</div>
+                {ks.map((k) => (
+                  <button key={k} role="menuitem" className="w-full text-left px-2 py-1 rounded-md hover:bg-lift" title={PART_KINDS[k].tip} onClick={() => add(k)}>
+                    {PART_KINDS[k].name}
+                  </button>
+                ))}
+              </div>
+            )
+          })}
+          {!kinds.length && <div className="px-2 py-2 text-mute">No shape matches</div>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Numpad 2 / 4 / 6 / 8 turn the view in 15° steps.
+function orbitStep(code: string) {
+  const c = view.controls
+  const cam = view.camera
+  if (!c || !cam) return
+  const sph = new THREE.Spherical().setFromVector3(cam.position.clone().sub(c.target))
+  const st = THREE.MathUtils.degToRad(15)
+  if (code === 'Numpad4') sph.theta -= st
+  if (code === 'Numpad6') sph.theta += st
+  if (code === 'Numpad8') sph.phi = Math.max(0.01, sph.phi - st)
+  if (code === 'Numpad2') sph.phi = Math.min(Math.PI - 0.01, sph.phi + st)
+  cam.position.setFromSpherical(sph).add(c.target)
+  c.update()
+  view.invalidate?.()
 }
